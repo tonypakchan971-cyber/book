@@ -17,6 +17,9 @@ export const DETAIL_ENTER_S = 0.35;
 // 相簿轉相：撳箭咀嗰陣新相由側邊滑入（overlay 蓋住 track，轉完即刻對齊 scroll）
 export const GALLERY_SLIDE_PX = 60;
 export const GALLERY_SLIDE_S = 0.28;
+// 放貨轉關：去下一關新關由右滑入（+40 → 0），返上一關調轉方向
+export const STEP_SLIDE_PX = 40;
+export const STEP_SLIDE_S = 0.28;
 // 相簿掃完 settle：新相輕微淡入一下，唔好閃
 export const GALLERY_SETTLE_S = 0.25;
 // 大圖 lightbox：背景淡入 + 相由 0.92 放大彈入

@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import type { Category, Condition, Listing, ListingKind, RentUnit } from '@/lib/store';
@@ -8,12 +8,16 @@ import { call, type Meta } from '@/lib/api';
 import { loadMyListings, saveMyListing, updateMyListing } from '@/lib/myListings';
 import ListingCard from '@/components/ListingCard';
 import { CameraIcon, ImageIcon } from '@/components/icons';
+import { AnimatePresence, motion, MotionConfig, useReducedMotion } from 'motion/react';
+import { MOTION_EASE, STEP_SLIDE_PX, STEP_SLIDE_S } from '@/lib/motion';
 import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { SortableContext, arrayMove, rectSortingStrategy, sortableKeyboardCoordinates, useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 
 const DRAFT_KEY = 'sell-draft';
 const MAX_PHOTOS = 10;
+const STEP_NAMES = ['影相', '係咩書', '點賣', '收尾'];
+const NAV_LOCK_MS = 650;
 
 interface Draft {
   title: string;
@@ -32,6 +36,7 @@ interface Draft {
   rentN: string;
   rentUnit: RentUnit;
   deposit: string;
+  step: number;
 }
 
 const EMPTY_DRAFT: Draft = {
@@ -51,6 +56,7 @@ const EMPTY_DRAFT: Draft = {
   rentN: '1',
   rentUnit: '月',
   deposit: '',
+  step: 0,
 };
 
 function loadDraft(): Draft | null {
@@ -64,6 +70,11 @@ function loadDraft(): Draft | null {
   }
 }
 
+function clampStep(v: unknown): number {
+  if (typeof v !== 'number' || !Number.isFinite(v)) return 0;
+  return Math.min(3, Math.max(0, Math.floor(v)));
+}
+
 /** 相片上傳去 Vercel Blob（經 /api/upload），返 URL 陣列；錯就掟清楚嘅原因出嚟 */
 async function uploadFiles(files: File[]): Promise<string[]> {
   const fd = new FormData();
@@ -72,6 +83,38 @@ async function uploadFiles(files: File[]): Promise<string[]> {
   const j = await res.json();
   if (!j.ok) throw new Error(j.error || '上傳失敗，請再試一次');
   return j.urls as string[];
+}
+
+/** 頂部進度指示：4 關名 + 邊關打咗 tick；只可以撳返去去過嘅關 */
+function StepProgress({ step, highestStep, onGo }: { step: number; highestStep: number; onGo: (n: number) => void }) {
+  return (
+    <div className="step-progress" aria-label="放貨進度">
+      <p className="small step-progress-text">
+        第 {step + 1} 關 / 共 4 關
+      </p>
+      <ol className="step-dots">
+        {STEP_NAMES.map((name, i) => {
+          const done = i < highestStep && i !== step;
+          const current = i === step;
+          const locked = i > highestStep;
+          return (
+            <li key={name}>
+              <button
+                type="button"
+                className={`step-dot${done ? ' done' : ''}${current ? ' current' : ''}${locked ? ' locked' : ''}`}
+                disabled={locked}
+                aria-current={current ? 'step' : undefined}
+                onClick={() => onGo(i)}
+              >
+                <span className="dot">{done ? '✓' : i + 1}</span>
+                <span>{name}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+    </div>
+  );
 }
 
 /** 放貨相片縮圖：拖得郁調位（第一張係封面），上下掣留返做鍵盤／無障礙後備 */
@@ -119,6 +162,13 @@ export default function Sell() {
   const [meta, setMeta] = useState<Meta | null>(null);
   const [editId, setEditId] = useState<string | null>(null);
   const [editLoaded, setEditLoaded] = useState(false);
+  const [step, setStep] = useState(0);
+  const [direction, setDirection] = useState<1 | -1>(1);
+  const [highestStep, setHighestStep] = useState(0);
+  const navLockRef = useRef(false);
+  const navLockTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastErrorsRef = useRef<Record<string, string>>({});
+  const reduceMotion = useReducedMotion();
   const [fTitle, setFTitle] = useState('');
   const [fCategory, setFCategory] = useState<Category>('教科書');
   const [fSubject, setFSubject] = useState('中文');
@@ -150,6 +200,13 @@ export default function Sell() {
     });
   }, []);
 
+  useEffect(
+    () => () => {
+      if (navLockTimer.current) clearTimeout(navLockTimer.current);
+    },
+    []
+  );
+
   // 編輯模式 ?edit=<id>：由「我的」入嚟，預填原本資料；唔係編輯就還原草稿
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
@@ -173,6 +230,9 @@ export default function Sell() {
         setFYear(d.year);
         setFDesc(d.desc);
         setFPhotos(Array.isArray(d.photos) ? d.photos.filter((u): u is string => typeof u === 'string') : []);
+        const s = clampStep(d.step);
+        setStep(s);
+        setHighestStep(s);
         setDraftSaved(true);
       }
       setEditLoaded(true);
@@ -203,6 +263,8 @@ export default function Sell() {
       } else {
         setError('搵唔到呢件貨，改唔到');
       }
+      // 編輯模式值已經填晒，4 關全部可以直接撳進度去改
+      setHighestStep(3);
       setEditLoaded(true);
     })();
   }, []);
@@ -227,6 +289,7 @@ export default function Sell() {
       rentN: fRentN,
       rentUnit: fRentUnit,
       deposit: fDeposit,
+      step,
     };
     const empty = !fTitle && !fPrice && !fDesc && !fPublisher && !fYear && !fRentPrice && !fDeposit && fPhotos.length === 0;
     try {
@@ -238,7 +301,7 @@ export default function Sell() {
     } catch {
       // 存唔到都唔好搞爛成個頁面
     }
-  }, [editLoaded, editId, fTitle, fCategory, fSubject, fGrade, fCondition, fPrice, fKind, fRentPrice, fRentN, fRentUnit, fDeposit, fDistrict, fPublisher, fYear, fDesc, fPhotos]);
+  }, [editLoaded, editId, fTitle, fCategory, fSubject, fGrade, fCondition, fPrice, fKind, fRentPrice, fRentN, fRentUnit, fDeposit, fDistrict, fPublisher, fYear, fDesc, fPhotos, step]);
 
   // 價錢建議＋查重：科目一轉就睇下同科而家有咩貨
   useEffect(() => {
@@ -337,13 +400,89 @@ export default function Sell() {
       if (!fRentN.trim() || !Number.isInteger(n) || n < 1) errs.rentN = '租期至少係 1';
     }
     if (fPhotos.length === 0) errs.photos = '請至少上傳一張相，買家要睇到件貨係咩樣先會問';
+    lastErrorsRef.current = errs;
     setFieldErrors(errs);
     return Object.keys(errs).length === 0;
   };
 
+  /** 每關只 check 嗰關：規則同文案同 validate() 一模一樣，只係時機由提交搬去過關 */
+  const validateStep = (n: number): boolean => {
+    const errs: Record<string, string> = {};
+    if (n === 0) {
+      if (fPhotos.length === 0) errs.photos = '請至少上傳一張相，買家要睇到件貨係咩樣先會問';
+    } else if (n === 1) {
+      if (!fTitle.trim()) errs.title = '請填書名';
+      if (!fCategory) errs.category = '請揀類別';
+      if (!fSubject) errs.subject = '請揀科目';
+      if (!fGrade) errs.grade = '請揀年級';
+      if (!fCondition) errs.condition = '請揀新舊程度';
+    } else if (n === 2) {
+      const price = Number(fPrice);
+      if (!fPrice.trim()) errs.price = '請填價錢';
+      else if (!Number.isFinite(price) || price <= 0) errs.price = '價錢要係大過 0 嘅數字';
+      else if (!Number.isInteger(price)) errs.price = '價錢請填整數';
+      if (fKind === '租借') {
+        const rent = Number(fRentPrice);
+        if (!fRentPrice.trim()) errs.rentPrice = '請填租金';
+        else if (!Number.isFinite(rent) || rent <= 0) errs.rentPrice = '租金要係大過 0 嘅數字';
+        else if (!Number.isInteger(rent)) errs.rentPrice = '租金請填整數';
+        const dep = Number(fDeposit);
+        if (!fDeposit.trim()) errs.deposit = '請填按金，可以填 0';
+        else if (!Number.isFinite(dep) || dep < 0) errs.deposit = '按金唔可以係負數';
+        else if (!Number.isInteger(dep)) errs.deposit = '按金請填整數';
+        const m = Number(fRentN);
+        if (!fRentN.trim() || !Number.isInteger(m) || m < 1) errs.rentN = '租期至少係 1';
+      }
+    } else if (n === 3) {
+      if (!fDistrict) errs.district = '請揀地區';
+    }
+    setFieldErrors(errs);
+    return Object.keys(errs).length === 0;
+  };
+
+  const lockNav = () => {
+    navLockRef.current = true;
+    if (navLockTimer.current) clearTimeout(navLockTimer.current);
+    navLockTimer.current = setTimeout(() => {
+      navLockRef.current = false;
+    }, NAV_LOCK_MS);
+  };
+
+  const goNext = () => {
+    if (navLockRef.current || submitting || uploading || step >= 3) return;
+    if (!validateStep(step)) return;
+    lockNav();
+    setDirection(1);
+    setStep((s) => Math.min(s + 1, 3));
+    setHighestStep((h) => Math.max(h, step + 1));
+  };
+
+  const goBack = () => {
+    if (navLockRef.current || step <= 0) return;
+    lockNav();
+    setDirection(-1);
+    setStep((s) => Math.max(s - 1, 0));
+    setError('');
+  };
+
+  const goToStep = (n: number) => {
+    if (navLockRef.current) return;
+    if (n < 0 || n > 3 || n > highestStep || n === step) return;
+    lockNav();
+    setDirection(n > step ? 1 : -1);
+    setStep(n);
+    setError('');
+  };
+
   const submitSell = async () => {
     setError('');
-    if (!validate()) return;
+    if (!validate()) {
+      if (Object.keys(lastErrorsRef.current).some((k) => k !== 'district')) {
+        setError('有資料未填好，請撳上面嘅進度返去之前嗰關改返');
+      }
+      return;
+    }
+    if (!validateStep(3)) return;
     setSubmitting(true);
     const payload = {
       title: fTitle,
@@ -412,6 +551,8 @@ export default function Sell() {
     setFPublisher('');
     setFYear('');
     setFPhotos([]);
+    setStep(0);
+    setHighestStep(0);
     setDraftSaved(false);
   };
 
@@ -451,6 +592,28 @@ export default function Sell() {
     views: 0,
   };
 
+  // 第 4 關檢查一次：撳任何一行返去嗰關改
+  const reviewRows: { label: string; value: string; step: number }[] = [
+    { label: '書名', value: fTitle.trim() || '—', step: 1 },
+    { label: '類別', value: fCategory, step: 1 },
+    { label: '科目', value: fSubject, step: 1 },
+    { label: '年級', value: fGrade, step: 1 },
+    { label: '新舊程度', value: fCondition, step: 1 },
+    { label: '出售定租借', value: fKind, step: 2 },
+    { label: '價錢', value: fPrice.trim() ? `HK$${fPrice}` : '—', step: 2 },
+    ...(fKind === '租借'
+      ? [
+          { label: '租期', value: `${fRentN} ${fRentUnit === '星期' ? '星期' : fRentUnit === '月' ? '個月' : '個學期'}`, step: 2 },
+          { label: '租金', value: fRentPrice.trim() ? `HK$${fRentPrice}／${rentPeriodLabel({ n: Number(fRentN) > 0 ? Number(fRentN) : 1, unit: fRentUnit })}` : '—', step: 2 },
+          { label: '按金', value: fDeposit.trim() ? `HK$${fDeposit}` : '—', step: 2 },
+        ]
+      : []),
+    { label: '地區', value: fDistrict || '—', step: 3 },
+    { label: '出版社', value: fPublisher.trim() || '—', step: 3 },
+    { label: '年份', value: fYear.trim() || '—', step: 3 },
+    { label: '簡介', value: fDesc.trim() || '—', step: 3 },
+  ];
+
   return (
     <>
       <h1>{editId ? '改貨' : '放貨'}</h1>
@@ -464,255 +627,353 @@ export default function Sell() {
           {error}
         </div>
       )}
+      <StepProgress step={step} highestStep={highestStep} onGo={goToStep} />
       <div className="form">
-        <div className="field">
-          <label>
-            相片 <span className="req">（必填，至少一張，最多 {MAX_PHOTOS} 張）</span>
-          </label>
-          <div className="photo-pick">
-            <label className="btn btn-primary photo-btn">
-              <CameraIcon size={18} /> 影相
-              <input type="file" accept="image/*" capture="environment" hidden onChange={(e) => { addPhotos(e.target.files); e.target.value = ''; }} />
-            </label>
-            <label className="btn btn-ghost photo-btn">
-              <ImageIcon size={18} /> 由相簿揀相
-              <input type="file" accept="image/*" multiple hidden onChange={(e) => { addPhotos(e.target.files); e.target.value = ''; }} />
-            </label>
-          </div>
-          <div className="hint">相會公開俾買家睇，唔好影到電話、地址或者其他私隱。拖住相片可以調位，第一張係封面。</div>
-          {uploading && <p className="small" role="status">上傳緊…</p>}
-          {uploadError && (
-            <div className="field-error" role="alert">
-              {uploadError}
-            </div>
-          )}
-          {fieldErrors.photos && <div className="field-error">{fieldErrors.photos}</div>}
-          {fPhotos.length > 0 && (
-            <DndContext sensors={photoSensors} collisionDetection={closestCenter} onDragEnd={onPhotoDragEnd}>
-              <SortableContext items={fPhotos} strategy={rectSortingStrategy}>
-                <div className="photo-thumbs">
-                  {fPhotos.map((src, i) => (
-                    <SortablePhotoThumb key={src} src={src} index={i} total={fPhotos.length} onMove={movePhoto} onRemove={removePhoto} />
-                  ))}
-                </div>
-              </SortableContext>
-            </DndContext>
-          )}
-        </div>
-
-        <div className="field">
-          <label>
-            即時預覽 <span className="req">（未放上架）</span>
-          </label>
-          <ListingCard listing={preview} showFav={false} />
-        </div>
-
-        <div className="field">
-          <label htmlFor="f-title">
-            書名 <span className="req">（必填）</span>
-          </label>
-          <input
-            id="f-title"
-            type="text"
-            placeholder="例如：新編中國語文（中三）"
-            value={fTitle}
-            className={fieldErrors.title ? 'invalid' : ''}
-            onChange={(e) => {
-              setFTitle(e.target.value);
-              clearFieldError('title');
-            }}
-          />
-          {fieldErrors.title && <div className="field-error">{fieldErrors.title}</div>}
-          {dupWarning && (
-            <div className="dup-warn">
-              已經有人放緊同一本書（{dupWarning.subject}，HK${dupWarning.price}）：{' '}
-              <Link href={`/listing/${dupWarning.id}`}>{dupWarning.title}</Link>。你可以照放，或者去睇下人哋賣幾錢。
-            </div>
-          )}
-        </div>
-        <div className="field">
-          <label>
-            類別 <span className="req">（必填）</span>
-          </label>
-          <div className="chips">
-            {(meta?.categories || []).map((c) => (
-              <button key={c} type="button" className={`chip${fCategory === c ? ' active' : ''}`} onClick={() => setFCategory(c as Category)}>
-                {c}
-              </button>
-            ))}
-          </div>
-        </div>
-        <div className="field">
-          <label htmlFor="f-subject">
-            科目 <span className="req">（必填）</span>
-          </label>
-          <select id="f-subject" value={fSubject} onChange={(e) => setFSubject(e.target.value)}>
-            {(meta?.subjects || []).map((s) => (
-              <option key={s} value={s}>
-                {s}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="field">
-          <label htmlFor="f-grade">
-            年級 <span className="req">（必填）</span>
-          </label>
-          <select id="f-grade" value={fGrade} onChange={(e) => setFGrade(e.target.value)}>
-            {(meta?.grades || []).map((g) => (
-              <option key={g} value={g}>
-                {g}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="field">
-          <label htmlFor="f-condition">
-            新舊程度 <span className="req">（必填）</span>
-          </label>
-          <select id="f-condition" value={fCondition} onChange={(e) => setFCondition(e.target.value as Condition)}>
-            {(meta?.conditions || []).map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="field">
-          <label>
-            出售定租借 <span className="req">（必填）</span>
-          </label>
-          <div className="chips">
-            <button type="button" className={`chip${fKind === '出售' ? ' active' : ''}`} onClick={() => setFKind('出售')}>
-              出售
-            </button>
-            <button type="button" className={`chip${fKind === '租借' ? ' active' : ''}`} onClick={() => setFKind('租借')}>
-              租借
-            </button>
-          </div>
-        </div>
-        <div className="field">
-          <label htmlFor="f-price">
-            {fKind === '租借' ? '書價（HK$）' : '價錢（HK$）'} <span className="req">（必填）</span>
-          </label>
-          <input
-            id="f-price"
-            type="number"
-            min="1"
-            placeholder="例如：60"
-            value={fPrice}
-            className={fieldErrors.price ? 'invalid' : ''}
-            onChange={(e) => {
-              setFPrice(e.target.value);
-              clearFieldError('price');
-            }}
-          />
-          {fieldErrors.price && <div className="field-error">{fieldErrors.price}</div>}
-          {priceHint && <div className="price-hint">{priceHint}</div>}
-          <div className="hint">面交畀現金，App 入面唔會收錢。</div>
-        </div>
-        {fKind === '租借' && (
+        <MotionConfig reducedMotion="user">
+          <div className="step-viewport">
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.div
+                key={step}
+                className="step-panel"
+                initial={reduceMotion ? { opacity: 0 } : { opacity: 0, x: direction * STEP_SLIDE_PX }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={reduceMotion ? { opacity: 0 } : { opacity: 0, x: -direction * STEP_SLIDE_PX }}
+                transition={reduceMotion ? { duration: 0 } : { duration: STEP_SLIDE_S, ease: MOTION_EASE }}
+              >
+        {step === 0 && (
           <>
             <div className="field">
-              <label htmlFor="f-rent-n">
-                租期 <span className="req">（必填）</span>
+              <label>
+                相片 <span className="req">（必填，至少一張，最多 {MAX_PHOTOS} 張）</span>
               </label>
-              <div className="rent-period-row">
-                <input
-                  id="f-rent-n"
-                  type="number"
-                  min="1"
-                  inputMode="numeric"
-                  value={fRentN}
-                  className={fieldErrors.rentN ? 'invalid' : ''}
-                  onChange={(e) => {
-                    setFRentN(e.target.value);
-                    clearFieldError('rentN');
-                  }}
-                />
-                <select aria-label="租期單位" value={fRentUnit} onChange={(e) => setFRentUnit(e.target.value as RentUnit)}>
-                  <option value="星期">星期</option>
-                  <option value="月">個月</option>
-                  <option value="學期">個學期</option>
-                </select>
+              <div className="photo-pick">
+                <label className="btn btn-primary photo-btn">
+                  <CameraIcon size={18} /> 影相
+                  <input type="file" accept="image/*" capture="environment" hidden onChange={(e) => { addPhotos(e.target.files); e.target.value = ''; }} />
+                </label>
+                <label className="btn btn-ghost photo-btn">
+                  <ImageIcon size={18} /> 由相簿揀相
+                  <input type="file" accept="image/*" multiple hidden onChange={(e) => { addPhotos(e.target.files); e.target.value = ''; }} />
+                </label>
               </div>
-              {fieldErrors.rentN && <div className="field-error">{fieldErrors.rentN}</div>}
+              <div className="hint">相會公開俾買家睇，唔好影到電話、地址或者其他私隱。拖住相片可以調位，第一張係封面。</div>
+              {uploading && <p className="small" role="status">上傳緊…</p>}
+              {uploadError && (
+                <div className="field-error" role="alert">
+                  {uploadError}
+                </div>
+              )}
+              {fieldErrors.photos && <div className="field-error">{fieldErrors.photos}</div>}
+              {fPhotos.length > 0 && (
+                <DndContext sensors={photoSensors} collisionDetection={closestCenter} onDragEnd={onPhotoDragEnd}>
+                  <SortableContext items={fPhotos} strategy={rectSortingStrategy}>
+                    <div className="photo-thumbs">
+                      {fPhotos.map((src, i) => (
+                        <SortablePhotoThumb key={src} src={src} index={i} total={fPhotos.length} onMove={movePhoto} onRemove={removePhoto} />
+                      ))}
+                    </div>
+                  </SortableContext>
+                </DndContext>
+              )}
             </div>
+
             <div className="field">
-              <label htmlFor="f-rent-price">
-                租金（HK$／{rentPeriodLabel({ n: Number(fRentN) > 0 ? Number(fRentN) : 1, unit: fRentUnit })}) <span className="req">（必填）</span>
+              <label>
+                即時預覽 <span className="req">（未放上架）</span>
+              </label>
+              <ListingCard listing={preview} showFav={false} />
+            </div>
+          </>
+        )}
+
+        {step === 1 && (
+          <>
+            <div className="field">
+              <label htmlFor="f-title">
+                書名 <span className="req">（必填）</span>
               </label>
               <input
-                id="f-rent-price"
-                type="number"
-                min="1"
-                placeholder="例如：15"
-                value={fRentPrice}
-                className={fieldErrors.rentPrice ? 'invalid' : ''}
+                id="f-title"
+                type="text"
+                placeholder="例如：新編中國語文（中三）"
+                value={fTitle}
+                className={fieldErrors.title ? 'invalid' : ''}
                 onChange={(e) => {
-                  setFRentPrice(e.target.value);
-                  clearFieldError('rentPrice');
+                  setFTitle(e.target.value);
+                  clearFieldError('title');
                 }}
               />
-              {fieldErrors.rentPrice && <div className="field-error">{fieldErrors.rentPrice}</div>}
-              {rentSuggestion !== null && (
-                <div className="price-hint">
-                  建議租金 HK${rentSuggestion}（書價 HK${Number(fPrice)}，{rentPeriodLabel({ n: Number(fRentN) > 0 ? Number(fRentN) : 1, unit: fRentUnit })}）{' '}
-                  <button type="button" className="clear-filters" onClick={() => setFRentPrice(String(rentSuggestion))}>
-                    用建議價
-                  </button>
+              {fieldErrors.title && <div className="field-error">{fieldErrors.title}</div>}
+              {dupWarning && (
+                <div className="dup-warn">
+                  已經有人放緊同一本書（{dupWarning.subject}，HK${dupWarning.price}）：{' '}
+                  <Link href={`/listing/${dupWarning.id}`}>{dupWarning.title}</Link>。你可以照放，或者去睇下人哋賣幾錢。
                 </div>
               )}
             </div>
             <div className="field">
-              <label htmlFor="f-deposit">
-                按金（HK$） <span className="req">（必填，可以填 0）</span>
+              <label>
+                類別 <span className="req">（必填）</span>
               </label>
-              <input
-                id="f-deposit"
-                type="number"
-                min="0"
-                placeholder="例如：50"
-                value={fDeposit}
-                className={fieldErrors.deposit ? 'invalid' : ''}
+              <div className="chips">
+                {(meta?.categories || []).map((c) => (
+                  <button key={c} type="button" className={`chip${fCategory === c ? ' active' : ''}`} onClick={() => setFCategory(c as Category)}>
+                    {c}
+                  </button>
+                ))}
+              </div>
+              {fieldErrors.category && <div className="field-error">{fieldErrors.category}</div>}
+            </div>
+            <div className="field">
+              <label htmlFor="f-subject">
+                科目 <span className="req">（必填）</span>
+              </label>
+              <select
+                id="f-subject"
+                value={fSubject}
+                className={fieldErrors.subject ? 'invalid' : ''}
                 onChange={(e) => {
-                  setFDeposit(e.target.value);
-                  clearFieldError('deposit');
+                  setFSubject(e.target.value);
+                  clearFieldError('subject');
                 }}
-              />
-              {fieldErrors.deposit && <div className="field-error">{fieldErrors.deposit}</div>}
-              <div className="hint">書爛咗或者唔見咗，喺按金入面扣，扣幾多你話事；逾期唔還，扣晒成筆按金。</div>
+              >
+                {(meta?.subjects || []).map((s) => (
+                  <option key={s} value={s}>
+                    {s}
+                  </option>
+                ))}
+              </select>
+              {fieldErrors.subject && <div className="field-error">{fieldErrors.subject}</div>}
+            </div>
+            <div className="field">
+              <label htmlFor="f-grade">
+                年級 <span className="req">（必填）</span>
+              </label>
+              <select
+                id="f-grade"
+                value={fGrade}
+                className={fieldErrors.grade ? 'invalid' : ''}
+                onChange={(e) => {
+                  setFGrade(e.target.value);
+                  clearFieldError('grade');
+                }}
+              >
+                {(meta?.grades || []).map((g) => (
+                  <option key={g} value={g}>
+                    {g}
+                  </option>
+                ))}
+              </select>
+              {fieldErrors.grade && <div className="field-error">{fieldErrors.grade}</div>}
+            </div>
+            <div className="field">
+              <label htmlFor="f-condition">
+                新舊程度 <span className="req">（必填）</span>
+              </label>
+              <select
+                id="f-condition"
+                value={fCondition}
+                className={fieldErrors.condition ? 'invalid' : ''}
+                onChange={(e) => {
+                  setFCondition(e.target.value as Condition);
+                  clearFieldError('condition');
+                }}
+              >
+                {(meta?.conditions || []).map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+              {fieldErrors.condition && <div className="field-error">{fieldErrors.condition}</div>}
             </div>
           </>
         )}
-        <div className="field">
-          <label htmlFor="f-district">
-            地區 <span className="req">（必填）</span>
-          </label>
-          <select id="f-district" value={fDistrict} onChange={(e) => setFDistrict(e.target.value)}>
-            {(meta?.districts || []).map((d) => (
-              <option key={d} value={d}>
-                {d}
-              </option>
-            ))}
-          </select>
-          <div className="hint">淨係顯示地區，唔好填詳細地址。</div>
+
+        {step === 2 && (
+          <>
+            <div className="field">
+              <label>
+                出售定租借 <span className="req">（必填）</span>
+              </label>
+              <div className="chips">
+                <button type="button" className={`chip${fKind === '出售' ? ' active' : ''}`} onClick={() => setFKind('出售')}>
+                  出售
+                </button>
+                <button type="button" className={`chip${fKind === '租借' ? ' active' : ''}`} onClick={() => setFKind('租借')}>
+                  租借
+                </button>
+              </div>
+            </div>
+            <div className="field">
+              <label htmlFor="f-price">
+                {fKind === '租借' ? '書價（HK$）' : '價錢（HK$）'} <span className="req">（必填）</span>
+              </label>
+              <input
+                id="f-price"
+                type="number"
+                min="1"
+                placeholder="例如：60"
+                value={fPrice}
+                className={fieldErrors.price ? 'invalid' : ''}
+                onChange={(e) => {
+                  setFPrice(e.target.value);
+                  clearFieldError('price');
+                }}
+              />
+              {fieldErrors.price && <div className="field-error">{fieldErrors.price}</div>}
+              {priceHint && <div className="price-hint">{priceHint}</div>}
+              <div className="hint">面交畀現金，App 入面唔會收錢。</div>
+            </div>
+            {fKind === '租借' && (
+              <>
+                <div className="field">
+                  <label htmlFor="f-rent-n">
+                    租期 <span className="req">（必填）</span>
+                  </label>
+                  <div className="rent-period-row">
+                    <input
+                      id="f-rent-n"
+                      type="number"
+                      min="1"
+                      inputMode="numeric"
+                      value={fRentN}
+                      className={fieldErrors.rentN ? 'invalid' : ''}
+                      onChange={(e) => {
+                        setFRentN(e.target.value);
+                        clearFieldError('rentN');
+                      }}
+                    />
+                    <select aria-label="租期單位" value={fRentUnit} onChange={(e) => setFRentUnit(e.target.value as RentUnit)}>
+                      <option value="星期">星期</option>
+                      <option value="月">個月</option>
+                      <option value="學期">個學期</option>
+                    </select>
+                  </div>
+                  {fieldErrors.rentN && <div className="field-error">{fieldErrors.rentN}</div>}
+                </div>
+                <div className="field">
+                  <label htmlFor="f-rent-price">
+                    租金（HK$／{rentPeriodLabel({ n: Number(fRentN) > 0 ? Number(fRentN) : 1, unit: fRentUnit })}) <span className="req">（必填）</span>
+                  </label>
+                  <input
+                    id="f-rent-price"
+                    type="number"
+                    min="1"
+                    placeholder="例如：15"
+                    value={fRentPrice}
+                    className={fieldErrors.rentPrice ? 'invalid' : ''}
+                    onChange={(e) => {
+                      setFRentPrice(e.target.value);
+                      clearFieldError('rentPrice');
+                    }}
+                  />
+                  {fieldErrors.rentPrice && <div className="field-error">{fieldErrors.rentPrice}</div>}
+                  {rentSuggestion !== null && (
+                    <div className="price-hint">
+                      建議租金 HK${rentSuggestion}（書價 HK${Number(fPrice)}，{rentPeriodLabel({ n: Number(fRentN) > 0 ? Number(fRentN) : 1, unit: fRentUnit })}）{' '}
+                      <button type="button" className="clear-filters" onClick={() => setFRentPrice(String(rentSuggestion))}>
+                        用建議價
+                      </button>
+                    </div>
+                  )}
+                </div>
+                <div className="field">
+                  <label htmlFor="f-deposit">
+                    按金（HK$） <span className="req">（必填，可以填 0）</span>
+                  </label>
+                  <input
+                    id="f-deposit"
+                    type="number"
+                    min="0"
+                    placeholder="例如：50"
+                    value={fDeposit}
+                    className={fieldErrors.deposit ? 'invalid' : ''}
+                    onChange={(e) => {
+                      setFDeposit(e.target.value);
+                      clearFieldError('deposit');
+                    }}
+                  />
+                  {fieldErrors.deposit && <div className="field-error">{fieldErrors.deposit}</div>}
+                  <div className="hint">書爛咗或者唔見咗，喺按金入面扣，扣幾多你話事；逾期唔還，扣晒成筆按金。</div>
+                </div>
+              </>
+            )}
+          </>
+        )}
+
+        {step === 3 && (
+          <>
+            <div className="field">
+              <label htmlFor="f-district">
+                地區 <span className="req">（必填）</span>
+              </label>
+              <select
+                id="f-district"
+                value={fDistrict}
+                className={fieldErrors.district ? 'invalid' : ''}
+                onChange={(e) => {
+                  setFDistrict(e.target.value);
+                  clearFieldError('district');
+                }}
+              >
+                {(meta?.districts || []).map((d) => (
+                  <option key={d} value={d}>
+                    {d}
+                  </option>
+                ))}
+              </select>
+              {fieldErrors.district && <div className="field-error">{fieldErrors.district}</div>}
+              <div className="hint">淨係顯示地區，唔好填詳細地址。</div>
+            </div>
+            <div className="field">
+              <label htmlFor="f-publisher">出版社（選填）</label>
+              <input id="f-publisher" type="text" placeholder="例如：啟思" value={fPublisher} onChange={(e) => setFPublisher(e.target.value)} />
+            </div>
+            <div className="field">
+              <label htmlFor="f-year">年份（選填）</label>
+              <input id="f-year" type="text" placeholder="例如：2024" value={fYear} onChange={(e) => setFYear(e.target.value)} />
+            </div>
+            <div className="field">
+              <label htmlFor="f-desc">簡介（選填）</label>
+              <textarea id="f-desc" placeholder="講下書況，例如有冇筆記、爛唔爛" value={fDesc} onChange={(e) => setFDesc(e.target.value)} />
+            </div>
+            <div className="field">
+              <label>檢查一次</label>
+              <ListingCard listing={preview} showFav={false} />
+              <div className="review-rows">
+                {reviewRows.map((row) => (
+                  <button key={row.label} type="button" className="review-row" onClick={() => goToStep(row.step)}>
+                    <span className="review-label">{row.label}</span>
+                    <span className="review-value">{row.value}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </>
+        )}
+              </motion.div>
+            </AnimatePresence>
+          </div>
+        </MotionConfig>
+
+        <div className="step-nav">
+          {step > 0 && (
+            <button type="button" className="btn btn-ghost" onClick={goBack}>
+              上一關
+            </button>
+          )}
+          {step < 3 && (
+            <button type="button" className="btn btn-primary" onClick={goNext} disabled={uploading}>
+              下一關
+            </button>
+          )}
+          {step === 3 && (
+            <button type="button" className="btn btn-primary btn-block sell-submit" onClick={submitSell} disabled={submitting || uploading}>
+              {submitting ? '放緊…' : editId ? '儲存修改' : '放上架'}
+            </button>
+          )}
         </div>
-        <div className="field">
-          <label htmlFor="f-publisher">出版社（選填）</label>
-          <input id="f-publisher" type="text" placeholder="例如：啟思" value={fPublisher} onChange={(e) => setFPublisher(e.target.value)} />
-        </div>
-        <div className="field">
-          <label htmlFor="f-year">年份（選填）</label>
-          <input id="f-year" type="text" placeholder="例如：2024" value={fYear} onChange={(e) => setFYear(e.target.value)} />
-        </div>
-        <div className="field">
-          <label htmlFor="f-desc">簡介（選填）</label>
-          <textarea id="f-desc" placeholder="講下書況，例如有冇筆記、爛唔爛" value={fDesc} onChange={(e) => setFDesc(e.target.value)} />
-        </div>
-        <button className="btn btn-primary btn-block sell-submit" onClick={submitSell} disabled={submitting || uploading}>
-          {submitting ? '放緊…' : editId ? '儲存修改' : '放上架'}
-        </button>
       </div>
     </>
   );

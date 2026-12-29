@@ -296,6 +296,27 @@ h3 { font-size: var(--text-body); margin: 0; }
 /* 放貨：提交掣黐底，好似傾偈輸入框咁一路跟住（手機避開底部選單，桌面貼底邊） */
 .sell-submit { position: sticky; bottom: calc(84px + var(--space-2)); z-index: 40; box-shadow: var(--shadow-float); }
 @media (min-width: 720px) { .sell-submit { bottom: var(--space-3); } }
+/* 放貨 4 關：頂部進度指示 + 每關底部掣列 + 第 4 關檢查一次 */
+.step-progress { margin: var(--space-2) 0 var(--space-3); }
+.step-progress-text { margin: 0 0 var(--space-2); font-weight: 700; color: var(--ink); }
+.step-dots { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--space-2); list-style: none; margin: 0; padding: 0; }
+.step-dots li { min-width: 0; }
+.step-dot { display: flex; flex-direction: column; align-items: center; gap: var(--space-1); width: 100%; background: none; border: none; padding: 0; color: var(--muted); font-size: var(--text-small); }
+.step-dot .dot { width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: var(--text-small); color: var(--muted); }
+.step-dot.done .dot { background: var(--accent); border-color: var(--accent); color: #fff; }
+.step-dot.current { color: var(--ink); font-weight: 700; }
+.step-dot.current .dot { border-color: var(--accent); color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.step-dot.locked { cursor: not-allowed; opacity: 0.55; }
+.step-nav { display: flex; gap: var(--space-2); }
+.step-nav .btn { flex: 1; }
+/* 轉關滑動唔可以整出橫向 scrollbar：viewport 夾住，panel 照返 .form 嗰個 column + gap */
+.step-viewport { overflow: hidden; }
+.step-panel { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.review-rows { display: flex; flex-direction: column; margin-top: var(--space-2); }
+.review-row { display: flex; justify-content: space-between; gap: var(--space-3); width: 100%; text-align: left; background: none; border: none; border-bottom: 1px solid var(--line); padding: var(--space-2) 0; font-size: var(--text-body); color: var(--ink); }
+.review-row:last-child { border-bottom: none; }
+.review-row .review-label { color: var(--muted); flex-shrink: 0; }
+.review-row .review-value { text-align: right; font-weight: 700; overflow-wrap: anywhere; }
 .field label { display: block; font-weight: 700; font-size: var(--text-body); margin-bottom: var(--space-1); }
 .field label .req { color: var(--danger); }
 .field input, .field select, .field textarea { width: 100%; padding: calc(var(--space-2) + 3px) var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); }
