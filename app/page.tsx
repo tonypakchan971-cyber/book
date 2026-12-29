@@ -7,7 +7,7 @@ import { call, type Meta } from '@/lib/api';
 import { loadMyListings, mergeListings, filterLocal } from '@/lib/myListings';
 import { AnimatePresence, motion, MotionConfig } from 'motion/react';
 import NumberFlow from '@number-flow/react';
-import { MOTION_EASE, MOTION_MSG_S, MOTION_SHEET_S, SHEET_SPRING } from '@/lib/motion';
+import { MOTION_EASE, MOTION_MSG_S, MOTION_SHEET_S, SHEET_SPRING_STRONG, CARD_ENTER_RISE_PX, CARD_ENTER_S, cardEnterDelay } from '@/lib/motion';
 import ListingCard from '@/components/ListingCard';
 
 type Sort = 'newest' | 'price-asc' | 'price-desc';
@@ -267,11 +267,17 @@ function HomeContent() {
         ) : (
           <>
             <div className="grid">
-              {listings.map((l) => (
+              {listings.map((l, i) => (
                 <motion.div
                   key={l.id}
                   layout="position"
-                  transition={{ layout: { duration: MOTION_SHEET_S, ease: MOTION_EASE } }}
+                  initial={{ opacity: 0, y: CARD_ENTER_RISE_PX }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{
+                    layout: { duration: MOTION_SHEET_S, ease: MOTION_EASE },
+                    opacity: { duration: CARD_ENTER_S, ease: MOTION_EASE, delay: cardEnterDelay(i) },
+                    y: { duration: CARD_ENTER_S, ease: MOTION_EASE, delay: cardEnterDelay(i) },
+                  }}
                   className="card-motion"
                 >
                   <ListingCard listing={l} />
@@ -307,7 +313,7 @@ function HomeContent() {
               initial={{ y: '100%' }}
               animate={{ y: 0 }}
               exit={{ y: '100%' }}
-              transition={SHEET_SPRING}
+              transition={SHEET_SPRING_STRONG}
             >
             <div className="sheet-handle" aria-hidden="true" />
             <div className="sheet-head">

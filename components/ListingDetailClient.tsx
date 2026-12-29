@@ -5,6 +5,8 @@ import { useRouter } from 'next/navigation';
 import type { Listing } from '@/lib/store';
 import { timeAgo, rentPeriodLabel } from '@/lib/store';
 import { call } from '@/lib/api';
+import { motion, MotionConfig } from 'motion/react';
+import { MOTION_EASE, DETAIL_ENTER_RISE_PX, DETAIL_ENTER_S } from '@/lib/motion';
 import NumberFlow from '@number-flow/react';
 import { loadMyListings, updateMyListing } from '@/lib/myListings';
 import { hasReported, saveReport, REPORT_REASONS } from '@/lib/reports';
@@ -183,8 +185,15 @@ export default function ListingDetailClient({ id }: { id: string }) {
     );
   }
 
+  // 入場：成版一齊淡入 + 輕微上移，一次過，唔逐件排隊
   return (
-    <>
+    <MotionConfig reducedMotion="user">
+    <motion.div
+      className="detail-enter"
+      initial={{ opacity: 0, y: DETAIL_ENTER_RISE_PX }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: DETAIL_ENTER_S, ease: MOTION_EASE }}
+    >
       <Link className="back" href="/">
         <ArrowLeftIcon size={18} /> 返去瀏覽
       </Link>
@@ -377,6 +386,7 @@ export default function ListingDetailClient({ id }: { id: string }) {
           </div>
         </section>
       )}
-    </>
+    </motion.div>
+    </MotionConfig>
   );
 }
