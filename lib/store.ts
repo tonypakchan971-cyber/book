@@ -192,8 +192,8 @@ const rentalSeed: Seed[] = [
 
 /** 個人筆記 seed 貨：一件賣、一件租，排喺租借貨之後 */
 const notesSeed: Seed[] = [
-  { title: '數學精讀筆記（中五）', category: '個人筆記', subject: '數學', grade: '中五', publisher: '—', year: '2024', condition: '九成新', price: 40, district: '沙田', seller: '阿盈', status: '有貨', desc: '自己上堂抄嘅精讀筆記，重點同錯題整理晒，字跡清晰，連埋公式表。溫 DSE 嗰陣靠佢追返進度。', color: '#5B6B3A', views: 58, photos: ['https://images.pexels.com/photos/30539345/pexels-photo-30539345.jpeg?auto=compress&cs=tinysrgb&w=800'], ageHours: 18 },
-  { title: '中文寫作筆記（中六）', category: '個人筆記', subject: '中文', grade: '中六', publisher: '—', year: '2024', condition: '良好', price: 50, district: '屯門', seller: '阿晴', status: '有貨', desc: '上堂心得整理，範文結構同好詞好句都有，租一個月溫寫作卷啱晒。', color: '#A64B32', views: 34, photos: ['https://images.pexels.com/photos/7594480/pexels-photo-7594480.jpeg?auto=compress&cs=tinysrgb&w=800'], ageHours: 26, kind: '租借', rentPrice: 10, rentPeriod: { n: 1, unit: '月' }, deposit: 20 },
+  { title: '數學精讀筆記（中五）', category: '個人筆記', subject: '數學', grade: '中五', publisher: '—', year: '2024', condition: '九成新', price: 40, district: '沙田', seller: '阿盈', status: '有貨', desc: '自己上堂抄嘅精讀筆記，重點同錯題整理晒，字跡清晰，連埋公式表。溫 DSE 嗰陣靠佢追返進度。', color: '#5B6B3A', views: 58, photos: ['https://images.pexels.com/photos/30539345/pexels-photo-30539345.jpeg?auto=compress&cs=tinysrgb&w=800', 'https://images.pexels.com/photos/6238002/pexels-photo-6238002.jpeg?auto=compress&cs=tinysrgb&w=800'], ageHours: 18 },
+  { title: '中文寫作筆記（中六）', category: '個人筆記', subject: '中文', grade: '中六', publisher: '—', year: '2024', condition: '良好', price: 50, district: '屯門', seller: '阿晴', status: '有貨', desc: '上堂心得整理，範文結構同好詞好句都有，租一個月溫寫作卷啱晒。', color: '#A64B32', views: 34, photos: ['https://images.pexels.com/photos/7594480/pexels-photo-7594480.jpeg?auto=compress&cs=tinysrgb&w=800', 'https://images.pexels.com/photos/8652316/pexels-photo-8652316.jpeg?auto=compress&cs=tinysrgb&w=800'], ageHours: 26, kind: '租借', rentPrice: 10, rentPeriod: { n: 1, unit: '月' }, deposit: 20 },
 ];
 
 export interface State {
