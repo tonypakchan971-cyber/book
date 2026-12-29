@@ -293,23 +293,24 @@ h3 { font-size: var(--text-body); margin: 0; }
 
 /* 表格：表面＋陰影，唔用邊框 */
 .form { background: none; border: none; border-radius: 0; padding: 0; margin-top: var(--space-2); display: flex; flex-direction: column; gap: var(--space-3); box-shadow: none; }
-/* 放貨：提交掣黐底，好似傾偈輸入框咁一路跟住（手機避開底部選單，桌面貼底邊） */
-.sell-submit { position: sticky; bottom: calc(84px + var(--space-2)); z-index: 40; box-shadow: var(--shadow-float); }
-@media (min-width: 720px) { .sell-submit { bottom: var(--space-3); } }
-/* 放貨 4 關：頂部進度指示 + 每關底部掣列 + 第 4 關檢查一次 */
+/* 放貨：提交掣喺黐底掣列入面，唔使自己再黐底 */
+.sell-submit { box-shadow: var(--shadow-float); }
+/* 放貨 4 步：頂部進度（淨係而家呢步個名 + 幼進度條）+ 黐底掣列 + 第 4 步檢查一次 */
 .step-progress { margin: var(--space-2) 0 var(--space-3); }
-.step-progress-text { margin: 0 0 var(--space-2); font-weight: 700; color: var(--ink); }
-.step-dots { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--space-2); list-style: none; margin: 0; padding: 0; }
-.step-dots li { min-width: 0; }
-.step-dot { display: flex; flex-direction: column; align-items: center; gap: var(--space-1); width: 100%; background: none; border: none; padding: 0; color: var(--muted); font-size: var(--text-small); }
-.step-dot .dot { width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: var(--text-small); color: var(--muted); }
-.step-dot.done .dot { background: var(--accent); border-color: var(--accent); color: #fff; }
-.step-dot.current { color: var(--ink); font-weight: 700; }
-.step-dot.current .dot { border-color: var(--accent); color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
-.step-dot.locked { cursor: not-allowed; opacity: 0.55; }
-.step-nav { display: flex; gap: var(--space-2); }
-.step-nav .btn { flex: 1; }
-/* 轉關滑動唔可以整出橫向 scrollbar：viewport 夾住，panel 照返 .form 嗰個 column + gap */
+.step-progress-name { margin: 0 0 var(--space-2); font-weight: 700; color: var(--ink); font-size: var(--text-body); }
+.step-bar { height: 4px; border-radius: 999px; background: var(--line); overflow: hidden; }
+.step-bar-fill { height: 100%; border-radius: 999px; background: var(--accent); }
+/* 底部掣列黐實底：左邊「返回」係純文字，右邊「下一步」大掣佔六成；最後一步全闊放上架 */
+.step-nav { position: sticky; bottom: calc(84px + var(--space-2)); z-index: 40; display: flex; align-items: center; gap: var(--space-2); background: var(--surface); border-top: 1px solid var(--line); padding: var(--space-2) 0; }
+@media (min-width: 720px) { .step-nav { bottom: var(--space-3); } }
+.step-nav .step-next { flex: 0 0 60%; margin-left: auto; }
+.step-nav .sell-submit { flex: 1; }
+.step-back-text { background: none; border: none; padding: var(--space-2) 0; color: var(--ink); font-weight: 700; font-size: var(--text-body); cursor: pointer; }
+.step-nav-spacer { flex: 1; }
+/* 第 4 步選填資料：預設閂埋，撳開先見到 */
+.optionals-toggle { display: flex; justify-content: space-between; align-items: center; width: 100%; background: none; border: none; border-bottom: 1px solid var(--line); padding: var(--space-2) 0; font-weight: 700; font-size: var(--text-body); color: var(--ink); cursor: pointer; }
+.optionals-body { overflow: hidden; display: flex; flex-direction: column; gap: var(--space-3); padding-top: var(--space-3); }
+/* 轉步滑動唔可以整出橫向 scrollbar：viewport 夾住，panel 照返 .form 嗰個 column + gap */
 .step-viewport { overflow: hidden; }
 .step-panel { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
 .review-rows { display: flex; flex-direction: column; margin-top: var(--space-2); }

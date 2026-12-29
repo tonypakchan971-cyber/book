@@ -9,7 +9,7 @@ import { loadMyListings, saveMyListing, updateMyListing } from '@/lib/myListings
 import ListingCard from '@/components/ListingCard';
 import { CameraIcon, ImageIcon } from '@/components/icons';
 import { AnimatePresence, motion, MotionConfig, useReducedMotion } from 'motion/react';
-import { MOTION_EASE, STEP_SLIDE_PX, STEP_SLIDE_S } from '@/lib/motion';
+import { MOTION_EASE, STEP_SLIDE_PX, STEP_SLIDE_S, STEP_FIELD_RISE_PX, STEP_FIELD_STAGGER_S, STEP_FIELD_S, PROGRESS_BAR_SPRING, BTN_TAP_SCALE, BTN_TAP_SPRING } from '@/lib/motion';
 import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { SortableContext, arrayMove, rectSortingStrategy, sortableKeyboardCoordinates, useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
@@ -85,35 +85,37 @@ async function uploadFiles(files: File[]): Promise<string[]> {
   return j.urls as string[];
 }
 
-/** 頂部進度指示：4 關名 + 邊關打咗 tick；只可以撳返去去過嘅關 */
-function StepProgress({ step, highestStep, onGo }: { step: number; highestStep: number; onGo: (n: number) => void }) {
+/** 頂部進度：淨係顯示而家呢步個名 + 一條幼進度條（填充跟住步數彈）；唔顯示其他步嘅名，唔顯示「1 / 4」呢啲數字 */
+function StepProgress({ step }: { step: number }) {
+  const reduceMotion = useReducedMotion();
+  const pct = ((step + 1) / 4) * 100;
   return (
     <div className="step-progress" aria-label="放貨進度">
-      <p className="small step-progress-text">
-        第 {step + 1} 關 / 共 4 關
-      </p>
-      <ol className="step-dots">
-        {STEP_NAMES.map((name, i) => {
-          const done = i < highestStep && i !== step;
-          const current = i === step;
-          const locked = i > highestStep;
-          return (
-            <li key={name}>
-              <button
-                type="button"
-                className={`step-dot${done ? ' done' : ''}${current ? ' current' : ''}${locked ? ' locked' : ''}`}
-                disabled={locked}
-                aria-current={current ? 'step' : undefined}
-                onClick={() => onGo(i)}
-              >
-                <span className="dot">{done ? '✓' : i + 1}</span>
-                <span>{name}</span>
-              </button>
-            </li>
-          );
-        })}
-      </ol>
+      <p className="step-progress-name">{STEP_NAMES[step]}</p>
+      <div className="step-bar" role="progressbar" aria-valuenow={step + 1} aria-valuemin={1} aria-valuemax={4}>
+        <motion.div
+          className="step-bar-fill"
+          initial={{ width: '0%' }}
+          animate={{ width: `${pct}%` }}
+          transition={reduceMotion ? { duration: 0 } : PROGRESS_BAR_SPRING}
+        />
+      </div>
     </div>
+  );
+}
+
+/** 每步入面嘅格：入場逐格浮入（fade + 上升，隔 35ms）；減弱動態嗰陣即刻出 */
+function StepField({ index, children }: { index: number; children: React.ReactNode }) {
+  const reduceMotion = useReducedMotion();
+  return (
+    <motion.div
+      className="field"
+      initial={reduceMotion ? false : { opacity: 0, y: STEP_FIELD_RISE_PX }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={reduceMotion ? { duration: 0 } : { delay: index * STEP_FIELD_STAGGER_S, duration: STEP_FIELD_S, ease: MOTION_EASE }}
+    >
+      {children}
+    </motion.div>
   );
 }
 
@@ -191,6 +193,7 @@ export default function Sell() {
   const [error, setError] = useState('');
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [draftSaved, setDraftSaved] = useState(false);
+  const [showOptionals, setShowOptionals] = useState(false);
   const [priceHint, setPriceHint] = useState('');
   const [dupWarning, setDupWarning] = useState<Listing | null>(null);
 
@@ -263,7 +266,7 @@ export default function Sell() {
       } else {
         setError('搵唔到呢件貨，改唔到');
       }
-      // 編輯模式值已經填晒，4 關全部可以直接撳進度去改
+      // 編輯模式值已經填晒，逐段撳「下一步」過，驗證照過
       setHighestStep(3);
       setEditLoaded(true);
     })();
@@ -405,7 +408,7 @@ export default function Sell() {
     return Object.keys(errs).length === 0;
   };
 
-  /** 每關只 check 嗰關：規則同文案同 validate() 一模一樣，只係時機由提交搬去過關 */
+  /** 每步只 check 嗰步：規則同文案同 validate() 一模一樣，只係時機由提交搬去過步 */
   const validateStep = (n: number): boolean => {
     const errs: Record<string, string> = {};
     if (n === 0) {
@@ -478,7 +481,7 @@ export default function Sell() {
     setError('');
     if (!validate()) {
       if (Object.keys(lastErrorsRef.current).some((k) => k !== 'district')) {
-        setError('有資料未填好，請撳上面嘅進度返去之前嗰關改返');
+        setError('有資料未填好，請撳「上一步」返去改返');
       }
       return;
     }
@@ -592,7 +595,7 @@ export default function Sell() {
     views: 0,
   };
 
-  // 第 4 關檢查一次：撳任何一行返去嗰關改
+  // 第 4 步檢查一次：撳任何一行返去嗰步改
   const reviewRows: { label: string; value: string; step: number }[] = [
     { label: '書名', value: fTitle.trim() || '—', step: 1 },
     { label: '類別', value: fCategory, step: 1 },
@@ -627,7 +630,7 @@ export default function Sell() {
           {error}
         </div>
       )}
-      <StepProgress step={step} highestStep={highestStep} onGo={goToStep} />
+      <StepProgress step={step} />
       <div className="form">
         <MotionConfig reducedMotion="user">
           <div className="step-viewport">
@@ -642,7 +645,7 @@ export default function Sell() {
               >
         {step === 0 && (
           <>
-            <div className="field">
+            <StepField index={0}>
               <label>
                 相片 <span className="req">（必填，至少一張，最多 {MAX_PHOTOS} 張）</span>
               </label>
@@ -675,20 +678,20 @@ export default function Sell() {
                   </SortableContext>
                 </DndContext>
               )}
-            </div>
+            </StepField>
 
-            <div className="field">
+            <StepField index={1}>
               <label>
                 即時預覽 <span className="req">（未放上架）</span>
               </label>
               <ListingCard listing={preview} showFav={false} />
-            </div>
+            </StepField>
           </>
         )}
 
         {step === 1 && (
           <>
-            <div className="field">
+            <StepField index={0}>
               <label htmlFor="f-title">
                 書名 <span className="req">（必填）</span>
               </label>
@@ -710,8 +713,8 @@ export default function Sell() {
                   <Link href={`/listing/${dupWarning.id}`}>{dupWarning.title}</Link>。你可以照放，或者去睇下人哋賣幾錢。
                 </div>
               )}
-            </div>
-            <div className="field">
+            </StepField>
+            <StepField index={1}>
               <label>
                 類別 <span className="req">（必填）</span>
               </label>
@@ -723,8 +726,8 @@ export default function Sell() {
                 ))}
               </div>
               {fieldErrors.category && <div className="field-error">{fieldErrors.category}</div>}
-            </div>
-            <div className="field">
+            </StepField>
+            <StepField index={2}>
               <label htmlFor="f-subject">
                 科目 <span className="req">（必填）</span>
               </label>
@@ -744,8 +747,8 @@ export default function Sell() {
                 ))}
               </select>
               {fieldErrors.subject && <div className="field-error">{fieldErrors.subject}</div>}
-            </div>
-            <div className="field">
+            </StepField>
+            <StepField index={3}>
               <label htmlFor="f-grade">
                 年級 <span className="req">（必填）</span>
               </label>
@@ -765,8 +768,8 @@ export default function Sell() {
                 ))}
               </select>
               {fieldErrors.grade && <div className="field-error">{fieldErrors.grade}</div>}
-            </div>
-            <div className="field">
+            </StepField>
+            <StepField index={4}>
               <label htmlFor="f-condition">
                 新舊程度 <span className="req">（必填）</span>
               </label>
@@ -786,13 +789,13 @@ export default function Sell() {
                 ))}
               </select>
               {fieldErrors.condition && <div className="field-error">{fieldErrors.condition}</div>}
-            </div>
+            </StepField>
           </>
         )}
 
         {step === 2 && (
           <>
-            <div className="field">
+            <StepField index={0}>
               <label>
                 出售定租借 <span className="req">（必填）</span>
               </label>
@@ -804,8 +807,8 @@ export default function Sell() {
                   租借
                 </button>
               </div>
-            </div>
-            <div className="field">
+            </StepField>
+            <StepField index={1}>
               <label htmlFor="f-price">
                 {fKind === '租借' ? '書價（HK$）' : '價錢（HK$）'} <span className="req">（必填）</span>
               </label>
@@ -824,10 +827,10 @@ export default function Sell() {
               {fieldErrors.price && <div className="field-error">{fieldErrors.price}</div>}
               {priceHint && <div className="price-hint">{priceHint}</div>}
               <div className="hint">面交畀現金，App 入面唔會收錢。</div>
-            </div>
+            </StepField>
             {fKind === '租借' && (
               <>
-                <div className="field">
+                <StepField index={2}>
                   <label htmlFor="f-rent-n">
                     租期 <span className="req">（必填）</span>
                   </label>
@@ -851,8 +854,8 @@ export default function Sell() {
                     </select>
                   </div>
                   {fieldErrors.rentN && <div className="field-error">{fieldErrors.rentN}</div>}
-                </div>
-                <div className="field">
+                </StepField>
+                <StepField index={3}>
                   <label htmlFor="f-rent-price">
                     租金（HK$／{rentPeriodLabel({ n: Number(fRentN) > 0 ? Number(fRentN) : 1, unit: fRentUnit })}) <span className="req">（必填）</span>
                   </label>
@@ -877,8 +880,8 @@ export default function Sell() {
                       </button>
                     </div>
                   )}
-                </div>
-                <div className="field">
+                </StepField>
+                <StepField index={4}>
                   <label htmlFor="f-deposit">
                     按金（HK$） <span className="req">（必填，可以填 0）</span>
                   </label>
@@ -896,7 +899,7 @@ export default function Sell() {
                   />
                   {fieldErrors.deposit && <div className="field-error">{fieldErrors.deposit}</div>}
                   <div className="hint">書爛咗或者唔見咗，喺按金入面扣，扣幾多你話事；逾期唔還，扣晒成筆按金。</div>
-                </div>
+                </StepField>
               </>
             )}
           </>
@@ -904,7 +907,7 @@ export default function Sell() {
 
         {step === 3 && (
           <>
-            <div className="field">
+            <StepField index={0}>
               <label htmlFor="f-district">
                 地區 <span className="req">（必填）</span>
               </label>
@@ -925,20 +928,39 @@ export default function Sell() {
               </select>
               {fieldErrors.district && <div className="field-error">{fieldErrors.district}</div>}
               <div className="hint">淨係顯示地區，唔好填詳細地址。</div>
-            </div>
-            <div className="field">
-              <label htmlFor="f-publisher">出版社（選填）</label>
-              <input id="f-publisher" type="text" placeholder="例如：啟思" value={fPublisher} onChange={(e) => setFPublisher(e.target.value)} />
-            </div>
-            <div className="field">
-              <label htmlFor="f-year">年份（選填）</label>
-              <input id="f-year" type="text" placeholder="例如：2024" value={fYear} onChange={(e) => setFYear(e.target.value)} />
-            </div>
-            <div className="field">
-              <label htmlFor="f-desc">簡介（選填）</label>
-              <textarea id="f-desc" placeholder="講下書況，例如有冇筆記、爛唔爛" value={fDesc} onChange={(e) => setFDesc(e.target.value)} />
-            </div>
-            <div className="field">
+            </StepField>
+            <StepField index={1}>
+              <button type="button" className="optionals-toggle" aria-expanded={showOptionals} onClick={() => setShowOptionals((v) => !v)}>
+                <span>選填資料</span>
+                <span aria-hidden="true">{showOptionals ? '▴' : '▾'}</span>
+              </button>
+              <AnimatePresence initial={false}>
+                {showOptionals && (
+                  <motion.div
+                    key="optionals"
+                    className="optionals-body"
+                    initial={reduceMotion ? false : { height: 0, opacity: 0 }}
+                    animate={{ height: 'auto', opacity: 1 }}
+                    exit={reduceMotion ? { opacity: 0 } : { height: 0, opacity: 0 }}
+                    transition={reduceMotion ? { duration: 0 } : { duration: STEP_FIELD_S, ease: MOTION_EASE }}
+                  >
+                    <StepField index={2}>
+                      <label htmlFor="f-publisher">出版社（選填）</label>
+                      <input id="f-publisher" type="text" placeholder="例如：啟思" value={fPublisher} onChange={(e) => setFPublisher(e.target.value)} />
+                    </StepField>
+                    <StepField index={3}>
+                      <label htmlFor="f-year">年份（選填）</label>
+                      <input id="f-year" type="text" placeholder="例如：2024" value={fYear} onChange={(e) => setFYear(e.target.value)} />
+                    </StepField>
+                    <StepField index={4}>
+                      <label htmlFor="f-desc">簡介（選填）</label>
+                      <textarea id="f-desc" placeholder="講下書況，例如有冇筆記、爛唔爛" value={fDesc} onChange={(e) => setFDesc(e.target.value)} />
+                    </StepField>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </StepField>
+            <StepField index={5}>
               <label>檢查一次</label>
               <ListingCard listing={preview} showFav={false} />
               <div className="review-rows">
@@ -949,7 +971,7 @@ export default function Sell() {
                   </button>
                 ))}
               </div>
-            </div>
+            </StepField>
           </>
         )}
               </motion.div>
@@ -958,20 +980,36 @@ export default function Sell() {
         </MotionConfig>
 
         <div className="step-nav">
-          {step > 0 && (
-            <button type="button" className="btn btn-ghost" onClick={goBack}>
-              上一關
-            </button>
-          )}
-          {step < 3 && (
-            <button type="button" className="btn btn-primary" onClick={goNext} disabled={uploading}>
-              下一關
-            </button>
-          )}
-          {step === 3 && (
+          {step === 3 ? (
             <button type="button" className="btn btn-primary btn-block sell-submit" onClick={submitSell} disabled={submitting || uploading}>
               {submitting ? '放緊…' : editId ? '儲存修改' : '放上架'}
             </button>
+          ) : (
+            <>
+              {step > 0 ? (
+                <motion.button
+                  type="button"
+                  className="step-back-text"
+                  onClick={goBack}
+                  whileTap={reduceMotion ? undefined : { scale: BTN_TAP_SCALE }}
+                  transition={BTN_TAP_SPRING}
+                >
+                  返回
+                </motion.button>
+              ) : (
+                <span className="step-nav-spacer" aria-hidden="true" />
+              )}
+              <motion.button
+                type="button"
+                className="btn btn-primary step-next"
+                onClick={goNext}
+                disabled={uploading}
+                whileTap={reduceMotion ? undefined : { scale: BTN_TAP_SCALE }}
+                transition={BTN_TAP_SPRING}
+              >
+                下一步
+              </motion.button>
+            </>
           )}
         </div>
       </div>

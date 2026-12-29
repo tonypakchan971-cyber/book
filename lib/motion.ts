@@ -17,9 +17,18 @@ export const DETAIL_ENTER_S = 0.35;
 // 相簿轉相：撳箭咀嗰陣新相由側邊滑入（overlay 蓋住 track，轉完即刻對齊 scroll）
 export const GALLERY_SLIDE_PX = 60;
 export const GALLERY_SLIDE_S = 0.28;
-// 放貨轉關：去下一關新關由右滑入（+40 → 0），返上一關調轉方向
-export const STEP_SLIDE_PX = 40;
+// 放貨轉步：去下一步新步由右滑入（+64 → 0），返上一步調轉方向（舊版 40px，Tony 話唔夠動感）
+export const STEP_SLIDE_PX = 64;
 export const STEP_SLIDE_S = 0.28;
+// 放貨每步入面啲格：入場逐格浮入（fade + 上升 12px，隔 35ms），似主頁卡片 cascade
+export const STEP_FIELD_RISE_PX = 12;
+export const STEP_FIELD_STAGGER_S = 0.035;
+export const STEP_FIELD_S = 0.25;
+// 放貨進度條填充：跟住步數郁嘅彈簧，唔好即跳
+export const PROGRESS_BAR_SPRING = { type: 'spring', stiffness: 260, damping: 28 } as const;
+// 放貨「下一步」／「上一步」掣：撳落去縮一縮再彈返
+export const BTN_TAP_SCALE = 0.97;
+export const BTN_TAP_SPRING = { type: 'spring', stiffness: 500, damping: 25 } as const;
 // 相簿掃完 settle：新相輕微淡入一下，唔好閃
 export const GALLERY_SETTLE_S = 0.25;
 // 大圖 lightbox：背景淡入 + 相由 0.92 放大彈入
