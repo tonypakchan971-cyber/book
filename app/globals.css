@@ -203,7 +203,7 @@ h3 { font-size: var(--text-body); margin: 0; }
 /* 相簿：全闊置頂、左右掃、snap 置中（Google Photos 式：停低要置中、有左右掣、短拖取消快掃確認） */
 .gallery { position: relative; margin: var(--space-2) calc(var(--space-3) * -1) 0; border-radius: 0; overflow: hidden; animation: gallery-in var(--motion-msg) var(--motion-spring); }
 @keyframes gallery-in { from { opacity: 0; transform: scale(.96); } }
-.gallery-track { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.gallery-track { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; -webkit-overflow-scrolling: touch; touch-action: pan-x; }
 .gallery-track::-webkit-scrollbar { display: none; }
 .gallery-slide { flex: 0 0 100%; scroll-snap-align: center; padding: 0; border: none; background: var(--skel); aspect-ratio: 4 / 3; cursor: zoom-in; }
 .gallery-slide img { width: 100%; height: 100%; object-fit: cover; display: block; }

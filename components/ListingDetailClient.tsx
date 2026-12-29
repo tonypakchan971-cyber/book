@@ -48,6 +48,14 @@ export default function ListingDetailClient({ id }: { id: string }) {
   const [gIndex, setGIndex] = useState(0);
   const [lightbox, setLightbox] = useState(false);
   const galleryRef = useRef<HTMLDivElement | null>(null);
+  // 拖過先唔當撳：手指郁超過 10px 就唔開放大相，等短拖唔會誤觸
+  const dragRef = useRef({ x: 0, y: 0, moved: false });
+  const onGalleryPointerDown = (e: React.PointerEvent) => {
+    dragRef.current = { x: e.clientX, y: e.clientY, moved: false };
+  };
+  const onGalleryPointerMove = (e: React.PointerEvent) => {
+    if (Math.abs(e.clientX - dragRef.current.x) > 10 || Math.abs(e.clientY - dragRef.current.y) > 10) dragRef.current.moved = true;
+  };
 
   // 相簿：碌嗰陣計返而家睇緊第幾張（snap 置中之後先計）
   const onGalleryScroll = () => {
@@ -191,9 +199,9 @@ export default function ListingDetailClient({ id }: { id: string }) {
       )}
       {detail.photos && detail.photos.length > 0 ? (
         <div className="gallery" aria-label="貨品相片">
-          <div className="gallery-track" ref={galleryRef} onScroll={onGalleryScroll}>
+          <div className="gallery-track" ref={galleryRef} onScroll={onGalleryScroll} onPointerDown={onGalleryPointerDown} onPointerMove={onGalleryPointerMove}>
             {detail.photos.map((src, i) => (
-              <button key={src} type="button" className="gallery-slide" onClick={() => setLightbox(true)} aria-label={`放大睇第 ${i + 1} 張相`}>
+              <button key={src} type="button" className="gallery-slide" onClick={() => { if (!dragRef.current.moved) setLightbox(true); }} aria-label={`放大睇第 ${i + 1} 張相`}>
                 <img src={src} alt={`${detail.title}（相 ${i + 1}）`} />
               </button>
             ))}
