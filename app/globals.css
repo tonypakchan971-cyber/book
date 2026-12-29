@@ -296,6 +296,11 @@ h3 { font-size: var(--text-body); margin: 0; }
 /* 放貨：提交掣喺黐底掣列入面，唔使自己再黐底 */
 .sell-submit { box-shadow: var(--shadow-float); }
 /* 放貨 4 步：頂部進度（淨係而家呢步個名 + 幼進度條）+ 黐底掣列 + 第 4 步檢查一次 */
+/* 放貨頁頭：左上角 X 圓掣（淺色，自己風格）+ 標題；黐實頂，碌落去都撳到退出 */
+.sell-header { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: var(--space-2); padding: var(--space-3) 0 var(--space-1); background: var(--bg); }
+.sell-header h1 { margin: 0; }
+.sell-close { flex: none; width: 40px; height: 40px; border-radius: 50%; border: none; background: var(--line); color: var(--ink); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; transition: transform var(--motion-press) var(--motion-spring); }
+.sell-close:active { transform: scale(.94); }
 .step-progress { margin: var(--space-2) 0 var(--space-3); }
 .step-progress-name { margin: 0 0 var(--space-2); font-weight: 700; color: var(--ink); font-size: var(--text-body); }
 .step-bar { height: 4px; border-radius: 999px; background: var(--line); overflow: hidden; }
@@ -400,6 +405,7 @@ h3 { font-size: var(--text-body); margin: 0; }
   .page { padding-bottom: 40px; }
   .topnav { display: block; }
   .bottomnav { display: none; }
+  .sell-header { top: 56px; }
   .chat-page { height: calc(100dvh - 96px); }
   .action-bar { bottom: var(--space-3); }
   .grid { grid-template-columns: repeat(3, 1fr); }

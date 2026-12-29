@@ -7,7 +7,7 @@ import { suggestedRent, rentPeriodLabel } from '@/lib/store';
 import { call, type Meta } from '@/lib/api';
 import { loadMyListings, saveMyListing, updateMyListing } from '@/lib/myListings';
 import ListingCard from '@/components/ListingCard';
-import { CameraIcon, ImageIcon } from '@/components/icons';
+import { CameraIcon, CloseIcon, ImageIcon } from '@/components/icons';
 import { AnimatePresence, motion, MotionConfig, useReducedMotion } from 'motion/react';
 import { MOTION_EASE, STEP_SLIDE_PX, STEP_SLIDE_S, STEP_FIELD_RISE_PX, STEP_FIELD_STAGGER_S, STEP_FIELD_S, PROGRESS_BAR_SPRING, BTN_TAP_SCALE, BTN_TAP_SPRING } from '@/lib/motion';
 import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
@@ -784,7 +784,12 @@ export default function Sell() {
 
   return (
     <>
-      <h1>{editId ? '改貨' : '放貨'}</h1>
+      <div className="sell-header">
+        <button type="button" className="sell-close" aria-label="離開放貨" onClick={() => router.push('/')}>
+          <CloseIcon size={20} />
+        </button>
+        <h1>{editId ? '改貨' : '放貨'}</h1>
+      </div>
       {draftSaved && !editId && (
         <p className="small" role="status">
           草稿已自動儲存，轉頁或者 refresh 返嚟都唔會唔見。 <button type="button" className="clear-filters" onClick={clearDraft}>清走草稿</button>
