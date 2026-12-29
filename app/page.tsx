@@ -8,7 +8,6 @@ import { loadMyListings, mergeListings, filterLocal } from '@/lib/myListings';
 import { AnimatePresence, motion, MotionConfig } from 'motion/react';
 import NumberFlow from '@number-flow/react';
 import { MOTION_EASE, MOTION_MSG_S, MOTION_SHEET_S, SHEET_SPRING_STRONG, CARD_ENTER_RISE_PX, CARD_ENTER_S, cardEnterDelay } from '@/lib/motion';
-import { openCommandPalette } from '@/lib/commandPalette';
 import ListingCard from '@/components/ListingCard';
 
 type Sort = 'newest' | 'price-asc' | 'price-desc';
@@ -220,9 +219,6 @@ function HomeContent() {
         />
         <button className="btn btn-primary" onClick={() => setAppliedQ(q)}>
           搜尋
-        </button>
-        <button type="button" className="btn btn-ghost cmdk-trigger" onClick={openCommandPalette} aria-label="快速搜尋（⌘K）">
-          ⌘K
         </button>
       </div>
       <div className="chips" role="group" aria-label="類別">

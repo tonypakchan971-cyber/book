@@ -7,7 +7,7 @@ import type { Listing } from '@/lib/store';
 import { OPEN_COMMAND_PALETTE_EVENT } from '@/lib/commandPalette';
 
 /**
- * 快速搜尋（cmdk）：⌘K / Ctrl+K 開，手機撳 ⌘K 掣開。
+ * 快速搜尋（cmdk）：淨係鍵盤 ⌘K / Ctrl+K 開，畫面上面唔顯示 ⌘K 掣。
  * 搜真貨：打字 300ms 之後 call 現有 listListings，頭 6 件；下面四個動作跳去真頁面。
  * shouldFilter={false}：結果係 async 返嚟，唔好等 cmdk 自己 filter。
  */
@@ -34,7 +34,7 @@ export default function CommandPalette() {
     [close, router],
   );
 
-  // ⌘K 掣（topnav / 主頁搜尋列）+ 鍵盤 ⌘K / Ctrl+K + Esc
+  // 鍵盤 ⌘K / Ctrl+K 開關 + Esc 閂埋
   useEffect(() => {
     const onOpen = () => setOpen(true);
     window.addEventListener(OPEN_COMMAND_PALETTE_EVENT, onOpen);

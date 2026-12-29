@@ -6,7 +6,6 @@ import { HomeIcon, SearchIcon, PlusIcon, ChatIcon, UserIcon, BookIcon } from './
 
 import ThemeToggle from './ThemeToggle';
 import CommandPalette from './CommandPalette';
-import { openCommandPalette } from '@/lib/commandPalette';
 
 const NAV = [
   { href: '/', label: '主頁', Icon: HomeIcon, isActive: (p: string) => p === '/' },
@@ -50,9 +49,6 @@ export default function Shell({ children }: { children: React.ReactNode }) {
               value={navQ}
               onChange={(e) => setNavQ(e.target.value)}
             />
-            <button type="button" className="topnav-cmdk" onClick={openCommandPalette} aria-label="快速搜尋（⌘K）">
-              ⌘K
-            </button>
             <button type="submit">搜尋</button>
           </form>
           <div className="topnav-cta">

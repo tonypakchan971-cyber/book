@@ -450,10 +450,8 @@ h3 { font-size: var(--text-body); margin: 0; }
   .topnav-search { display: flex; gap: var(--space-1); justify-content: flex-end; }
   .topnav-search input { width: 200px; padding: var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); font-size: var(--text-body); }
   .topnav-search button { border: none; background: var(--accent); color: #fff; border-radius: var(--radius-sm); padding: var(--space-2) var(--space-3); font-weight: 700; }
-  /* 快速搜尋掣（cmdk）：唔係主掣，唔好用紅底 */
-  .topnav-search button.topnav-cmdk { background: var(--surface); border: 1px solid var(--line); color: var(--muted); font-weight: 400; padding: 4px 8px; }
 
-/* 快速搜尋（cmdk）：⌘K / Ctrl+K 開，手機撳 ⌘K 掣開；overlay 遮住成版，Esc 或者撳遮罩閂埋 */
+/* 快速搜尋（cmdk）：淨係鍵盤 ⌘K / Ctrl+K 開，畫面上面唔顯示 ⌘K 掣；overlay 遮住成版，Esc 或者撳遮罩閂埋 */
 .cmdk-overlay { position: fixed; inset: 0; z-index: 70; background: rgba(31, 27, 24, .5); display: flex; align-items: flex-start; justify-content: center; padding: 12vh var(--space-3) var(--space-3); }
 .cmdk { width: 100%; max-width: 560px; background: var(--surface); border-radius: var(--radius-lg); box-shadow: var(--shadow-float); overflow: hidden; }
 .cmdk-input-row { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-3); border-bottom: 1px solid var(--line); }
@@ -466,8 +464,6 @@ h3 { font-size: var(--text-body); margin: 0; }
 .cmdk-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cmdk-meta { flex: none; color: var(--muted); font-size: var(--text-small); }
 .cmdk-status { padding: var(--space-2) var(--space-3); color: var(--muted); font-size: var(--text-small); }
-/* 手機主頁搜尋列嘅 ⌘K 掣 */
-.cmdk-trigger { flex: none; }
 }
 .mine-row h3 { font-size: var(--text-body); }
 .mine-actions { display: flex; gap: var(--space-2); margin-top: var(--space-2); flex-wrap: wrap; }
