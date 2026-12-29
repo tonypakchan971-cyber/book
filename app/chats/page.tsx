@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { call, type ThreadView } from '@/lib/api';
+import NumberFlow from '@number-flow/react';
 import { isThreadUnread } from '@/lib/chatState';
 import { Avatar } from '@/components/ListingCard';
 import { timeAgo, meetupDayLabel } from '@/lib/store';
@@ -201,7 +202,7 @@ export default function Chats() {
                           </span>
                           {isThreadUnread(t) && (
                             <span className="unread-badge" aria-label="有未讀回覆">
-                              1
+                              <NumberFlow value={1} />
                             </span>
                           )}
                         </span>

@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import type { Listing } from '@/lib/store';
 import { timeAgo, rentPeriodLabel } from '@/lib/store';
 import { call } from '@/lib/api';
+import NumberFlow from '@number-flow/react';
 import { loadMyListings, updateMyListing } from '@/lib/myListings';
 import { hasReported, saveReport, REPORT_REASONS } from '@/lib/reports';
 import Cover from '@/components/Cover';
@@ -230,9 +231,13 @@ export default function ListingDetailClient({ id }: { id: string }) {
         </div>
       )}
       <div className="detail-price">
-        {(detail.kind || '出售') === '租借' && detail.rentPrice && detail.rentPeriod
-          ? `HK$${detail.rentPrice}／${rentPeriodLabel(detail.rentPeriod)}`
-          : `HK$${detail.price}`}
+        {(detail.kind || '出售') === '租借' && detail.rentPrice && detail.rentPeriod ? (
+          <>
+            <NumberFlow value={detail.rentPrice} prefix="HK$" format={{ useGrouping: false }} />／{rentPeriodLabel(detail.rentPeriod)}
+          </>
+        ) : (
+          <NumberFlow value={detail.price} prefix="HK$" format={{ useGrouping: false }} />
+        )}
       </div>
       <h1>{detail.title}</h1>
       <p className="sub">
@@ -243,7 +248,7 @@ export default function ListingDetailClient({ id }: { id: string }) {
         <div className="who">
           <b>{detail.seller}</b>
           <span>
-            <ClockIcon size={13} /> {timeAgo(detail.createdAt)} 上架 · <EyeIcon size={13} /> {detail.views} 次瀏覽
+            <ClockIcon size={13} /> {timeAgo(detail.createdAt)} 上架 · <EyeIcon size={13} /> <NumberFlow value={detail.views} format={{ useGrouping: false }} /> 次瀏覽
           </span>
           <Link className="seller-others-link" href={`/?seller=${encodeURIComponent(detail.seller)}`}>
             睇{detail.seller}嘅其他貨

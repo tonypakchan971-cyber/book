@@ -114,14 +114,8 @@ h3 { font-size: var(--text-body); margin: 0; }
 .filter-row { display: flex; gap: var(--space-3); align-items: center; margin: var(--space-2) 0; }
 
 /* 篩選 bottom sheet：撳「篩選」先彈出嚟（Plasma 式：全程由底部滑上，遮罩獨立淡入，背景唔郁）。z-index 要高過底部導航（50），唔係 sheet 底部嘅掣會俾導航冚住撳唔到 */
-.sheet-backdrop { position: fixed; inset: 0; background: rgba(46, 42, 38, .5); z-index: 60; display: flex; align-items: flex-end; justify-content: center; animation: fade-in var(--motion-msg) ease; }
-.sheet-backdrop.closing { animation: fade-out var(--motion-sheet) ease forwards; }
-.sheet { background: var(--surface); width: 100%; max-width: 560px; max-height: 85dvh; overflow-y: auto; border-radius: var(--radius-lg) var(--radius-lg) 0 0; padding: var(--space-2) var(--space-3) var(--space-4); box-shadow: var(--shadow-float); animation: sheet-up var(--motion-sheet) var(--motion-spring); }
-.sheet.closing { animation: sheet-down var(--motion-sheet) ease-in forwards; }
-@keyframes sheet-up { from { transform: translateY(100%); } to { transform: translateY(0); } }
-@keyframes sheet-down { from { transform: translateY(0); } to { transform: translateY(100%); } }
-@keyframes fade-in { from { opacity: 0; } }
-@keyframes fade-out { to { opacity: 0; } }
+.sheet-backdrop { position: fixed; inset: 0; background: rgba(46, 42, 38, .5); z-index: 60; display: flex; align-items: flex-end; justify-content: center; }
+.sheet { background: var(--surface); width: 100%; max-width: 560px; max-height: 85dvh; overflow-y: auto; border-radius: var(--radius-lg) var(--radius-lg) 0 0; padding: var(--space-2) var(--space-3) var(--space-4); box-shadow: var(--shadow-float); }
 /* sheet 入面啲篩選格逐件淡入（Recollect 式 stagger，幅度收細） */
 .sheet .filters > * { animation: sheet-item-in var(--motion-msg) ease both; }
 .sheet .filters > *:nth-child(2) { animation-delay: var(--motion-stagger); }
@@ -146,6 +140,9 @@ h3 { font-size: var(--text-body); margin: 0; }
 
 /* 貨品卡：用陰影分層，唔用邊框 */
 .grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); margin-top: var(--space-2); }
+/* Motion grid 卡片 wrapper：layout 動畫用，撐滿格等卡片等高 */
+.grid > .card-motion { height: 100%; }
+.grid > .card-motion > .card-wrap { height: 100%; }
 .card { background: var(--surface); border: none; border-radius: var(--radius-md); overflow: hidden; text-align: left; padding: 0; display: flex; flex-direction: column; width: 100%; color: var(--ink); text-decoration: none; box-shadow: var(--shadow-card); transition: transform var(--motion-press) var(--motion-spring), box-shadow var(--motion-press) ease; }
 .card:hover { box-shadow: var(--shadow-float); }
 .card:active { transform: scale(.98); }
@@ -309,7 +306,8 @@ h3 { font-size: var(--text-body); margin: 0; }
 .photo-pick { display: flex; gap: var(--space-2); }
 .photo-btn { display: inline-flex; align-items: center; gap: var(--space-1); }
 .photo-thumbs { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-2); margin-top: var(--space-2); }
-.photo-thumb { position: relative; aspect-ratio: 1; border-radius: var(--radius-sm); overflow: hidden; background: var(--skel); }
+.photo-thumb { position: relative; aspect-ratio: 1; border-radius: var(--radius-sm); overflow: hidden; background: var(--skel); touch-action: pan-y; cursor: grab; -webkit-user-select: none; user-select: none; }
+.photo-thumb.dragging { cursor: grabbing; opacity: .85; z-index: 2; }
 .photo-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .photo-num { position: absolute; top: var(--space-1); left: var(--space-1); background: rgba(0, 0, 0, .55); color: #fff; font-size: var(--text-small); width: 20px; height: 20px; border-radius: 50%; display: flex; align-items: center; justify-content: center; }
 .photo-tools { position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: center; gap: var(--space-1); padding: var(--space-1); background: rgba(0, 0, 0, .45); }

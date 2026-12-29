@@ -5,6 +5,9 @@ import Link from 'next/link';
 import type { Listing } from '@/lib/store';
 import { call, type Meta } from '@/lib/api';
 import { loadMyListings, mergeListings, filterLocal } from '@/lib/myListings';
+import { AnimatePresence, motion, MotionConfig } from 'motion/react';
+import NumberFlow from '@number-flow/react';
+import { MOTION_EASE, MOTION_MSG_S, MOTION_SHEET_S, SHEET_SPRING } from '@/lib/motion';
 import ListingCard from '@/components/ListingCard';
 
 type Sort = 'newest' | 'price-asc' | 'price-desc';
@@ -44,27 +47,11 @@ function HomeContent() {
   const [error, setError] = useState('');
   const [upcoming, setUpcoming] = useState<{ threadId: string; listingId: string; title: string; date: string; time: string; place: string; dayLabel: string; label: string }[]>([]);
   const [sheetOpen, setSheetOpen] = useState(false);
-  const [sheetClosing, setSheetClosing] = useState(false);
-  const sheetCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
 
-  // 閂 sheet：先播滑落動畫，播完先 unmount（連撳唔會疊）
-  const closeSheet = () => {
-    if (sheetClosing) return;
-    setSheetClosing(true);
-    sheetCloseTimer.current = setTimeout(() => {
-      setSheetOpen(false);
-      setSheetClosing(false);
-    }, 320);
-  };
-
-  useEffect(
-    () => () => {
-      if (sheetCloseTimer.current) clearTimeout(sheetCloseTimer.current);
-    },
-    []
-  );
+  // 閂 sheet：AnimatePresence 播埋退出動畫先 unmount，唔使自己計 320ms timer
+  const closeSheet = () => setSheetOpen(false);
 
   const filtersActive = category || subject || grade || district || condition || priceMin || priceMax || appliedQ || seller || kind || sort !== 'newest';
   const sheetCount =
@@ -203,7 +190,7 @@ function HomeContent() {
   };
 
   return (
-    <>
+    <MotionConfig reducedMotion="user">
       <h1>二手教科書</h1>
 
       {upcoming.length > 0 && (
@@ -266,7 +253,7 @@ function HomeContent() {
       )}
 
       <section className="section" aria-label="貨品">
-        {loading ? (
+        {loading && listings.length === 0 ? (
           <SkeletonGrid />
         ) : listings.length === 0 ? (
           <div className="empty">
@@ -281,7 +268,14 @@ function HomeContent() {
           <>
             <div className="grid">
               {listings.map((l) => (
-                <ListingCard key={l.id} listing={l} />
+                <motion.div
+                  key={l.id}
+                  layout="position"
+                  transition={{ layout: { duration: MOTION_SHEET_S, ease: MOTION_EASE } }}
+                  className="card-motion"
+                >
+                  <ListingCard listing={l} />
+                </motion.div>
               ))}
             </div>
             {loadingMore && <SkeletonGrid />}
@@ -294,9 +288,27 @@ function HomeContent() {
         )}
       </section>
 
-      {sheetOpen && (
-        <div className={sheetClosing ? 'sheet-backdrop closing' : 'sheet-backdrop'} onClick={closeSheet}>
-          <div className={sheetClosing ? 'sheet closing' : 'sheet'} role="dialog" aria-modal="true" aria-label="篩選" onClick={(e) => e.stopPropagation()}>
+      <AnimatePresence>
+        {sheetOpen && (
+          <motion.div
+            className="sheet-backdrop"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: MOTION_MSG_S, ease: MOTION_EASE }}
+            onClick={closeSheet}
+          >
+            <motion.div
+              className="sheet"
+              role="dialog"
+              aria-modal="true"
+              aria-label="篩選"
+              onClick={(e) => e.stopPropagation()}
+              initial={{ y: '100%' }}
+              animate={{ y: 0 }}
+              exit={{ y: '100%' }}
+              transition={SHEET_SPRING}
+            >
             <div className="sheet-handle" aria-hidden="true" />
             <div className="sheet-head">
               <h2>篩選</h2>
@@ -379,13 +391,14 @@ function HomeContent() {
                 清除
               </button>
               <button className="btn btn-primary" onClick={closeSheet}>
-                顯示 {total} 件貨
+                顯示 <NumberFlow value={total} format={{ useGrouping: false }} /> 件貨
               </button>
             </div>
-          </div>
-        </div>
-      )}
-    </>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </MotionConfig>
   );
 }
 

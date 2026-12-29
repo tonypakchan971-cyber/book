@@ -8,6 +8,9 @@ import { call, type Meta } from '@/lib/api';
 import { loadMyListings, saveMyListing, updateMyListing } from '@/lib/myListings';
 import ListingCard from '@/components/ListingCard';
 import { CameraIcon, ImageIcon } from '@/components/icons';
+import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
+import { SortableContext, arrayMove, rectSortingStrategy, sortableKeyboardCoordinates, useSortable } from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
 
 const DRAFT_KEY = 'sell-draft';
 const MAX_PHOTOS = 10;
@@ -69,6 +72,46 @@ async function uploadFiles(files: File[]): Promise<string[]> {
   const j = await res.json();
   if (!j.ok) throw new Error(j.error || '上傳失敗，請再試一次');
   return j.urls as string[];
+}
+
+/** 放貨相片縮圖：拖得郁調位（第一張係封面），上下掣留返做鍵盤／無障礙後備 */
+function SortablePhotoThumb({
+  src,
+  index,
+  total,
+  onMove,
+  onRemove,
+}: {
+  src: string;
+  index: number;
+  total: number;
+  onMove: (i: number, dir: 1 | -1) => void;
+  onRemove: (i: number) => void;
+}) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: src });
+  return (
+    <div
+      ref={setNodeRef}
+      style={{ transform: CSS.Transform.toString(transform), transition, zIndex: isDragging ? 2 : undefined }}
+      className={`photo-thumb${isDragging ? ' dragging' : ''}`}
+      {...attributes}
+      {...listeners}
+    >
+      <img src={src} alt={`第 ${index + 1} 張相`} />
+      <span className="photo-num">{index + 1}</span>
+      <div className="photo-tools">
+        <button type="button" aria-label={`第 ${index + 1} 張相向前移`} disabled={index === 0} onClick={() => onMove(index, -1)}>
+          ←
+        </button>
+        <button type="button" aria-label={`第 ${index + 1} 張相向後移`} disabled={index === total - 1} onClick={() => onMove(index, 1)}>
+          →
+        </button>
+        <button type="button" aria-label={`刪除第 ${index + 1} 張相`} onClick={() => onRemove(index)}>
+          ✕
+        </button>
+      </div>
+    </div>
+  );
 }
 
 export default function Sell() {
@@ -242,6 +285,22 @@ export default function Sell() {
       if (j < 0 || j >= next.length) return prev;
       [next[i], next[j]] = [next[j], next[i]];
       return next;
+    });
+  };
+
+  // 拖拽調位：PointerSensor 要郁 8px 先開始拖，碌表單唔會誤觸；鍵盤 sensor 做無障礙後備
+  const photoSensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
+  );
+  const onPhotoDragEnd = (e: DragEndEvent) => {
+    const { active, over } = e;
+    if (!over || active.id === over.id) return;
+    setFPhotos((prev) => {
+      const oldIndex = prev.indexOf(active.id as string);
+      const newIndex = prev.indexOf(over.id as string);
+      if (oldIndex < 0 || newIndex < 0) return prev;
+      return arrayMove(prev, oldIndex, newIndex);
     });
   };
 
@@ -420,7 +479,7 @@ export default function Sell() {
               <input type="file" accept="image/*" multiple hidden onChange={(e) => { addPhotos(e.target.files); e.target.value = ''; }} />
             </label>
           </div>
-          <div className="hint">相會公開俾買家睇，唔好影到電話、地址或者其他私隱。</div>
+          <div className="hint">相會公開俾買家睇，唔好影到電話、地址或者其他私隱。拖住相片可以調位，第一張係封面。</div>
           {uploading && <p className="small" role="status">上傳緊…</p>}
           {uploadError && (
             <div className="field-error" role="alert">
@@ -429,25 +488,15 @@ export default function Sell() {
           )}
           {fieldErrors.photos && <div className="field-error">{fieldErrors.photos}</div>}
           {fPhotos.length > 0 && (
-            <div className="photo-thumbs">
-              {fPhotos.map((src, i) => (
-                <div key={src} className="photo-thumb">
-                  <img src={src} alt={`第 ${i + 1} 張相`} />
-                  <span className="photo-num">{i + 1}</span>
-                  <div className="photo-tools">
-                    <button type="button" aria-label={`第 ${i + 1} 張相向前移`} disabled={i === 0} onClick={() => movePhoto(i, -1)}>
-                      ←
-                    </button>
-                    <button type="button" aria-label={`第 ${i + 1} 張相向後移`} disabled={i === fPhotos.length - 1} onClick={() => movePhoto(i, 1)}>
-                      →
-                    </button>
-                    <button type="button" aria-label={`刪除第 ${i + 1} 張相`} onClick={() => removePhoto(i)}>
-                      ✕
-                    </button>
-                  </div>
+            <DndContext sensors={photoSensors} collisionDetection={closestCenter} onDragEnd={onPhotoDragEnd}>
+              <SortableContext items={fPhotos} strategy={rectSortingStrategy}>
+                <div className="photo-thumbs">
+                  {fPhotos.map((src, i) => (
+                    <SortablePhotoThumb key={src} src={src} index={i} total={fPhotos.length} onMove={movePhoto} onRemove={removePhoto} />
+                  ))}
                 </div>
-              ))}
-            </div>
+              </SortableContext>
+            </DndContext>
           )}
         </div>
 
