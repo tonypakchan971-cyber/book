@@ -1,0 +1,369 @@
+'use client';
+import { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import type { Listing } from '@/lib/store';
+import { timeAgo, rentPeriodLabel } from '@/lib/store';
+import { call } from '@/lib/api';
+import { loadMyListings, updateMyListing } from '@/lib/myListings';
+import { hasReported, saveReport, REPORT_REASONS } from '@/lib/reports';
+import Cover from '@/components/Cover';
+import ListingCard, { Avatar, FavButton } from '@/components/ListingCard';
+import { EyeIcon, ClockIcon, ArrowLeftIcon, ShareIcon, FlagIcon } from '@/components/icons';
+
+const VIEWED_KEY = 'viewed-listings';
+
+function viewedThisSession(id: string): boolean {
+  try {
+    const raw = sessionStorage.getItem(VIEWED_KEY);
+    const list: string[] = raw ? JSON.parse(raw) : [];
+    return list.includes(id);
+  } catch {
+    return false;
+  }
+}
+
+function markViewedThisSession(id: string) {
+  try {
+    const raw = sessionStorage.getItem(VIEWED_KEY);
+    const list: string[] = raw ? JSON.parse(raw) : [];
+    if (!list.includes(id)) sessionStorage.setItem(VIEWED_KEY, JSON.stringify([...list, id]));
+  } catch {
+    // 存唔到都唔好搞爛成個頁面
+  }
+}
+
+export default function ListingDetailClient({ id }: { id: string }) {
+  const router = useRouter();
+  const [detail, setDetail] = useState<Listing | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [notFound, setNotFound] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [error, setError] = useState('');
+  const [others, setOthers] = useState<Listing[]>([]);
+  const [similar, setSimilar] = useState<Listing[]>([]);
+  const [showReport, setShowReport] = useState(false);
+  const [reportReason, setReportReason] = useState(REPORT_REASONS[0]);
+  const [reported, setReported] = useState(false);
+  const [gIndex, setGIndex] = useState(0);
+  const [lightbox, setLightbox] = useState(false);
+  const galleryRef = useRef<HTMLDivElement | null>(null);
+
+  // 相簿：碌嗰陣計返而家睇緊第幾張（snap 置中之後先計）
+  const onGalleryScroll = () => {
+    const el = galleryRef.current;
+    if (!el) return;
+    const w = el.clientWidth || 1;
+    setGIndex(Math.min(Math.max(0, Math.round(el.scrollLeft / w)), Math.max(0, (detail?.photos?.length || 1) - 1)));
+  };
+  const goPhoto = (dir: 1 | -1) => {
+    const el = galleryRef.current;
+    const photos = detail?.photos || [];
+    if (!el || photos.length < 2) return;
+    const next = (gIndex + dir + photos.length) % photos.length;
+    el.scrollTo({ left: next * el.clientWidth, behavior: 'smooth' });
+  };
+
+  // 全屏睇相嗰陣撳 Escape 閂埋
+  useEffect(() => {
+    if (!lightbox) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setLightbox(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [lightbox]);
+
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    if (q.get('fresh') === '1') setNotice('已經放上架，買家而家搵到你件貨');
+    setReported(hasReported(id));
+  }, [id]);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      setLoading(true);
+      // 瀏覽次數：同一個 browser session 每件貨淨係計一次
+      const already = viewedThisSession(id);
+      const r = await call('getListing', { id, count: !already });
+      if (cancelled) return;
+      if (r.ok) {
+        setDetail(r.listing);
+        if (!already) markViewedThisSession(id);
+      } else {
+        // Server 冇呢件貨（例如 cold start 之後自己放嘅貨）：睇下 localStorage 有冇
+        const mine = loadMyListings().find((l) => l.id === id);
+        if (mine) {
+          const bumped = already ? mine : { ...mine, views: (mine.views || 0) + 1 };
+          if (!already) {
+            updateMyListing(id, { views: bumped.views });
+            markViewedThisSession(id);
+          }
+          setDetail(bumped);
+        } else {
+          setNotFound(true);
+        }
+      }
+      setLoading(false);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [id]);
+
+  // 賣家其他貨品＋相似貨品
+  useEffect(() => {
+    if (!detail) return;
+    call('listListings', { q: '', category: '', subject: '', grade: '', district: '' }).then((r) => {
+      if (!r.ok) return;
+      const all = r.listings as Listing[];
+      const mine = loadMyListings();
+      const merged = [...mine, ...all.filter((l) => !mine.some((m) => m.id === l.id))];
+      setOthers(merged.filter((l) => l.seller === detail.seller && l.id !== detail.id && l.status === '有貨').slice(0, 4));
+      setSimilar(merged.filter((l) => l.subject === detail.subject && l.id !== detail.id && l.status === '有貨').slice(0, 4));
+    });
+  }, [detail]);
+
+  const openChat = async () => {
+    const r = await call('getThread', { listingId: id });
+    if (r.ok) {
+      router.push(`/chat/${id}`);
+    } else {
+      setError(r.error || '開唔到傾偈');
+    }
+  };
+
+  const share = async () => {
+    const url = window.location.href;
+    try {
+      await navigator.clipboard.writeText(url);
+      setNotice('已經複製連結，可以分享俾朋友');
+    } catch {
+      setNotice(`連結：${url}`);
+    }
+  };
+
+  const submitReport = () => {
+    saveReport(id, reportReason);
+    setReported(true);
+    setShowReport(false);
+    setNotice('已經記錄你嘅舉報。留意：呢個版本只係存喺呢部機，未有真人審核，正式版會交俾管理員跟進。');
+  };
+
+  if (loading) {
+    return (
+      <>
+        <div className="skel" style={{ height: 260, borderRadius: 'var(--radius-lg)' }} />
+        <div className="skel skel-line" />
+        <div className="skel skel-line short" />
+        <div className="skel skel-line" />
+      </>
+    );
+  }
+
+  if (notFound || !detail) {
+    return (
+      <div className="empty">
+        <h3>搵唔到呢件貨</h3>
+        <p>可能已經下架，或者條 link 打錯咗。</p>
+        <Link className="btn btn-primary" href="/">
+          返去首頁
+        </Link>
+      </div>
+    );
+  }
+
+  return (
+    <>
+      <Link className="back" href="/">
+        <ArrowLeftIcon size={18} /> 返去瀏覽
+      </Link>
+      {notice && (
+        <div className="notice" role="status">
+          {notice}
+        </div>
+      )}
+      {error && (
+        <div className="error" role="alert">
+          {error}
+        </div>
+      )}
+      {detail.photos && detail.photos.length > 0 ? (
+        <div className="gallery" aria-label="貨品相片">
+          <div className="gallery-track" ref={galleryRef} onScroll={onGalleryScroll}>
+            {detail.photos.map((src, i) => (
+              <button key={src} type="button" className="gallery-slide" onClick={() => setLightbox(true)} aria-label={`放大睇第 ${i + 1} 張相`}>
+                <img src={src} alt={`${detail.title}（相 ${i + 1}）`} />
+              </button>
+            ))}
+          </div>
+          {detail.photos.length > 1 && (
+            <>
+              <button type="button" className="gallery-nav prev" onClick={() => goPhoto(-1)} aria-label="上一張相">
+                ‹
+              </button>
+              <button type="button" className="gallery-nav next" onClick={() => goPhoto(1)} aria-label="下一張相">
+                ›
+              </button>
+              <span className="gallery-count">
+                {gIndex + 1} / {detail.photos.length}
+              </span>
+            </>
+          )}
+        </div>
+      ) : (
+        <Cover listing={detail} big />
+      )}
+      {lightbox && detail.photos && detail.photos.length > 0 && (
+        <div className="lightbox" role="dialog" aria-modal="true" aria-label="放大相片" onClick={() => setLightbox(false)}>
+          <img src={detail.photos[gIndex]} alt={`${detail.title}（相 ${gIndex + 1}）`} />
+          <span className="lightbox-hint">撳任何地方閂返</span>
+        </div>
+      )}
+      <div className="detail-price">
+        {(detail.kind || '出售') === '租借' && detail.rentPrice && detail.rentPeriod
+          ? `HK$${detail.rentPrice}／${rentPeriodLabel(detail.rentPeriod)}`
+          : `HK$${detail.price}`}
+      </div>
+      <h1>{detail.title}</h1>
+      <p className="sub">
+        {detail.category} · {detail.subject} · {detail.grade}
+      </p>
+      <div className="detail-seller">
+        <Avatar name={detail.seller} size="md" />
+        <div className="who">
+          <b>{detail.seller}</b>
+          <span>
+            <ClockIcon size={13} /> {timeAgo(detail.createdAt)} 上架 · <EyeIcon size={13} /> {detail.views} 次瀏覽
+          </span>
+          <Link className="seller-others-link" href={`/?seller=${encodeURIComponent(detail.seller)}`}>
+            睇{detail.seller}嘅其他貨
+          </Link>
+        </div>
+        {detail.status === '已售出' ? (
+          <span className="badge sold">已售出</span>
+        ) : detail.status === '借出咗' ? (
+          <span className="badge sold">借出咗</span>
+        ) : (detail.kind || '出售') === '租借' ? (
+          <span className="badge rent">租借</span>
+        ) : (
+          <span className="badge">有貨</span>
+        )}
+      </div>
+      <div className="info">
+        {(detail.kind || '出售') === '租借' && detail.rentPeriod && (
+          <>
+            <div className="info-row">
+              <span className="k">租期</span>
+              <span className="v">{rentPeriodLabel(detail.rentPeriod)}</span>
+            </div>
+            <div className="info-row">
+              <span className="k">租金</span>
+              <span className="v">HK${detail.rentPrice}／{rentPeriodLabel(detail.rentPeriod)}</span>
+            </div>
+            <div className="info-row">
+              <span className="k">按金</span>
+              <span className="v">{detail.deposit ? `HK$${detail.deposit}` : '唔收按金'}</span>
+            </div>
+            <div className="info-row">
+              <span className="k">書價</span>
+              <span className="v">HK${detail.price}</span>
+            </div>
+          </>
+        )}
+        <div className="info-row">
+          <span className="k">新舊程度</span>
+          <span className="v">{detail.condition}</span>
+        </div>
+        <div className="info-row">
+          <span className="k">地區</span>
+          <span className="v">{detail.district}</span>
+        </div>
+        <div className="info-row">
+          <span className="k">年份</span>
+          <span className="v">{detail.year}</span>
+        </div>
+      </div>
+      {(detail.kind || '出售') === '租借' && (
+        <p className="hint">書爛咗或者唔見咗，喺按金入面扣；逾期唔還，扣晒成筆按金。租金同按金面交畀現金。</p>
+      )}
+      {detail.desc && <p className="desc-text">{detail.desc}</p>}
+      <div className="action-bar">
+        {detail.mine ? (
+          <Link className="btn btn-ghost btn-block" href="/mine">
+            呢件係你放嘅貨，去「我的」管理
+          </Link>
+        ) : detail.status === '已售出' ? (
+          <button className="btn btn-primary btn-block" disabled>
+            已售出
+          </button>
+        ) : detail.status === '借出咗' ? (
+          <button className="btn btn-primary btn-block" disabled>
+            借出咗
+          </button>
+        ) : (
+          <button className="btn btn-primary btn-block" onClick={openChat}>
+            {(detail.kind || '出售') === '租借' ? '租借' : '傾偈問下'}
+          </button>
+        )}
+      </div>
+      <div className="detail-actions">
+        <FavButton listing={detail} label />
+        <button type="button" className="btn btn-ghost" onClick={share}>
+          <ShareIcon size={18} /> 分享
+        </button>
+        <button
+          type="button"
+          className="btn btn-ghost"
+          onClick={() => setShowReport((v) => !v)}
+          disabled={reported}
+        >
+          <FlagIcon size={18} /> {reported ? '已舉報' : '舉報'}
+        </button>
+      </div>
+      {showReport && !reported && (
+        <div className="report-box">
+          <label htmlFor="report-reason">
+            <b>舉報原因</b>
+          </label>
+          <select id="report-reason" value={reportReason} onChange={(e) => setReportReason(e.target.value)}>
+            {REPORT_REASONS.map((r) => (
+              <option key={r} value={r}>
+                {r}
+              </option>
+            ))}
+          </select>
+          <p className="small">舉報只會存喺呢部機，未有真人審核；正式版會交俾管理員跟進。</p>
+          <button type="button" className="btn btn-primary btn-block" onClick={submitReport}>
+            送出舉報
+          </button>
+        </div>
+      )}
+      {others.length > 0 && (
+        <section className="section" aria-label="賣家其他貨品">
+          <div className="section-head">
+            <h2>{detail.seller}嘅其他貨品</h2>
+          </div>
+          <div className="grid">
+            {others.map((l) => (
+              <ListingCard key={l.id} listing={l} />
+            ))}
+          </div>
+        </section>
+      )}
+      {similar.length > 0 && (
+        <section className="section" aria-label="相似貨品">
+          <div className="section-head">
+            <h2>相似貨品</h2>
+          </div>
+          <div className="grid">
+            {similar.map((l) => (
+              <ListingCard key={l.id} listing={l} />
+            ))}
+          </div>
+        </section>
+      )}
+    </>
+  );
+}

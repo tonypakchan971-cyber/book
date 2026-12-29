@@ -1,0 +1,670 @@
+'use client';
+import { useEffect, useState } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import type { Category, Condition, Listing, ListingKind, RentUnit } from '@/lib/store';
+import { suggestedRent, rentPeriodLabel } from '@/lib/store';
+import { call, type Meta } from '@/lib/api';
+import { loadMyListings, saveMyListing, updateMyListing } from '@/lib/myListings';
+import ListingCard from '@/components/ListingCard';
+import { CameraIcon, ImageIcon } from '@/components/icons';
+
+const DRAFT_KEY = 'sell-draft';
+const MAX_PHOTOS = 10;
+
+interface Draft {
+  title: string;
+  category: Category;
+  subject: string;
+  grade: string;
+  condition: Condition;
+  price: string;
+  district: string;
+  publisher: string;
+  year: string;
+  desc: string;
+  photos: string[];
+  kind: ListingKind;
+  rentPrice: string;
+  rentN: string;
+  rentUnit: RentUnit;
+  deposit: string;
+}
+
+const EMPTY_DRAFT: Draft = {
+  title: '',
+  category: '教科書',
+  subject: '中文',
+  grade: '中一',
+  condition: '九成新',
+  price: '',
+  district: '屯門',
+  publisher: '',
+  year: '',
+  desc: '',
+  photos: [],
+  kind: '出售',
+  rentPrice: '',
+  rentN: '1',
+  rentUnit: '月',
+  deposit: '',
+};
+
+function loadDraft(): Draft | null {
+  try {
+    const raw = window.localStorage.getItem(DRAFT_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? { ...EMPTY_DRAFT, ...parsed } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** 相片上傳去 Vercel Blob（經 /api/upload），返 URL 陣列；錯就掟清楚嘅原因出嚟 */
+async function uploadFiles(files: File[]): Promise<string[]> {
+  const fd = new FormData();
+  files.forEach((f) => fd.append('files', f));
+  const res = await fetch('/api/upload', { method: 'POST', body: fd });
+  const j = await res.json();
+  if (!j.ok) throw new Error(j.error || '上傳失敗，請再試一次');
+  return j.urls as string[];
+}
+
+export default function Sell() {
+  const router = useRouter();
+  const [meta, setMeta] = useState<Meta | null>(null);
+  const [editId, setEditId] = useState<string | null>(null);
+  const [editLoaded, setEditLoaded] = useState(false);
+  const [fTitle, setFTitle] = useState('');
+  const [fCategory, setFCategory] = useState<Category>('教科書');
+  const [fSubject, setFSubject] = useState('中文');
+  const [fGrade, setFGrade] = useState('中一');
+  const [fCondition, setFCondition] = useState<Condition>('九成新');
+  const [fPrice, setFPrice] = useState('');
+  const [fKind, setFKind] = useState<ListingKind>('出售');
+  const [fRentPrice, setFRentPrice] = useState('');
+  const [fRentN, setFRentN] = useState('1');
+  const [fRentUnit, setFRentUnit] = useState<RentUnit>('月');
+  const [fDeposit, setFDeposit] = useState('');
+  const [fDistrict, setFDistrict] = useState('屯門');
+  const [fPublisher, setFPublisher] = useState('');
+  const [fYear, setFYear] = useState('');
+  const [fDesc, setFDesc] = useState('');
+  const [fPhotos, setFPhotos] = useState<string[]>([]);
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [draftSaved, setDraftSaved] = useState(false);
+  const [priceHint, setPriceHint] = useState('');
+  const [dupWarning, setDupWarning] = useState<Listing | null>(null);
+
+  useEffect(() => {
+    call('meta').then((r) => {
+      if (r.ok) setMeta(r);
+    });
+  }, []);
+
+  // 編輯模式 ?edit=<id>：由「我的」入嚟，預填原本資料；唔係編輯就還原草稿
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const id = q.get('edit');
+    if (!id) {
+      const d = loadDraft();
+      if (d) {
+        setFTitle(d.title);
+        setFCategory(d.category);
+        setFSubject(d.subject);
+        setFGrade(d.grade);
+        setFCondition(d.condition);
+        setFPrice(d.price);
+        setFKind(d.kind === '租借' ? '租借' : '出售');
+        setFRentPrice(d.rentPrice || '');
+        setFRentN(d.rentN || '1');
+        setFRentUnit(d.rentUnit === '星期' || d.rentUnit === '月' || d.rentUnit === '學期' ? d.rentUnit : '月');
+        setFDeposit(d.deposit || '');
+        setFDistrict(d.district);
+        setFPublisher(d.publisher);
+        setFYear(d.year);
+        setFDesc(d.desc);
+        setFPhotos(Array.isArray(d.photos) ? d.photos.filter((u): u is string => typeof u === 'string') : []);
+        setDraftSaved(true);
+      }
+      setEditLoaded(true);
+      return;
+    }
+    setEditId(id);
+    (async () => {
+      const r = await call('myListings');
+      const server = (r.ok ? (r.listings as Listing[]) : []).find((l) => l.id === id);
+      const mine = server || loadMyListings().find((l) => l.id === id);
+      if (mine) {
+        setFTitle(mine.title);
+        setFCategory(mine.category);
+        setFSubject(mine.subject);
+        setFGrade(mine.grade);
+        setFCondition(mine.condition);
+        setFPrice(String(mine.price));
+        setFKind(mine.kind || '出售');
+        setFRentPrice(mine.rentPrice ? String(mine.rentPrice) : '');
+        setFRentN(mine.rentPeriod ? String(mine.rentPeriod.n) : '1');
+        setFRentUnit(mine.rentPeriod?.unit || '月');
+        setFDeposit(mine.deposit != null ? String(mine.deposit) : '');
+        setFDistrict(mine.district);
+        setFPublisher(mine.publisher === '—' ? '' : mine.publisher);
+        setFYear(mine.year === '—' ? '' : mine.year);
+        setFDesc(mine.desc);
+        setFPhotos(mine.photos || []);
+      } else {
+        setError('搵唔到呢件貨，改唔到');
+      }
+      setEditLoaded(true);
+    })();
+  }, []);
+
+  // 草稿自動儲存：填咗嘢就存，轉頁／refresh 返嚟仲喺度（相片係 Blob URL，存埋）
+  useEffect(() => {
+    if (!editLoaded || editId) return;
+    const draft: Draft = {
+      title: fTitle,
+      category: fCategory,
+      subject: fSubject,
+      grade: fGrade,
+      condition: fCondition,
+      price: fPrice,
+      district: fDistrict,
+      publisher: fPublisher,
+      year: fYear,
+      desc: fDesc,
+      photos: fPhotos,
+      kind: fKind,
+      rentPrice: fRentPrice,
+      rentN: fRentN,
+      rentUnit: fRentUnit,
+      deposit: fDeposit,
+    };
+    const empty = !fTitle && !fPrice && !fDesc && !fPublisher && !fYear && !fRentPrice && !fDeposit && fPhotos.length === 0;
+    try {
+      if (empty) window.localStorage.removeItem(DRAFT_KEY);
+      else {
+        window.localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+        setDraftSaved(true);
+      }
+    } catch {
+      // 存唔到都唔好搞爛成個頁面
+    }
+  }, [editLoaded, editId, fTitle, fCategory, fSubject, fGrade, fCondition, fPrice, fKind, fRentPrice, fRentN, fRentUnit, fDeposit, fDistrict, fPublisher, fYear, fDesc, fPhotos]);
+
+  // 價錢建議＋查重：科目一轉就睇下同科而家有咩貨
+  useEffect(() => {
+    if (!editLoaded) return;
+    call('listListings', { q: '', category: '', subject: fSubject, grade: '', district: '' }).then((r) => {
+      if (!r.ok) return;
+      const list = r.listings as Listing[];
+      const prices = list.map((l) => l.price).sort((a, b) => a - b);
+      if (prices.length > 0) {
+        const mid = prices[Math.floor(prices.length / 2)];
+        setPriceHint(`同科（${fSubject}）而家有 ${prices.length} 件，價錢中位數 HK$${mid}，可以參考下`);
+      } else {
+        setPriceHint(`同科（${fSubject}）暫時未有其他貨，你係第一個放`);
+      }
+      const dup = list.find((l) => l.id !== editId && l.subject === fSubject && l.title.trim().toLowerCase() === fTitle.trim().toLowerCase());
+      setDupWarning(fTitle.trim() ? dup || null : null);
+    });
+  }, [editLoaded, fSubject, fTitle, editId]);
+
+  const addPhotos = async (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    const picked = Array.from(files);
+    if (fPhotos.length + picked.length > MAX_PHOTOS) {
+      setUploadError(`最多上傳 ${MAX_PHOTOS} 張相，而家已經有 ${fPhotos.length} 張`);
+      return;
+    }
+    setUploadError('');
+    setUploading(true);
+    try {
+      const urls = await uploadFiles(picked);
+      setFPhotos((prev) => [...prev, ...urls]);
+      clearFieldError('photos');
+    } catch (e) {
+      setUploadError(e instanceof Error ? e.message : '上傳失敗，請再試一次');
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const movePhoto = (i: number, dir: 1 | -1) => {
+    setFPhotos((prev) => {
+      const next = [...prev];
+      const j = i + dir;
+      if (j < 0 || j >= next.length) return prev;
+      [next[i], next[j]] = [next[j], next[i]];
+      return next;
+    });
+  };
+
+  const removePhoto = (i: number) => {
+    setFPhotos((prev) => prev.filter((_, x) => x !== i));
+  };
+
+  const clearFieldError = (key: string) => {
+    setFieldErrors((prev) => {
+      if (!prev[key]) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+  };
+
+  const validate = (): boolean => {
+    const errs: Record<string, string> = {};
+    if (!fTitle.trim()) errs.title = '請填書名';
+    const price = Number(fPrice);
+    if (!fPrice.trim()) errs.price = '請填價錢';
+    else if (!Number.isFinite(price) || price <= 0) errs.price = '價錢要係大過 0 嘅數字';
+    else if (!Number.isInteger(price)) errs.price = '價錢請填整數';
+    if (fKind === '租借') {
+      const rent = Number(fRentPrice);
+      if (!fRentPrice.trim()) errs.rentPrice = '請填租金';
+      else if (!Number.isFinite(rent) || rent <= 0) errs.rentPrice = '租金要係大過 0 嘅數字';
+      else if (!Number.isInteger(rent)) errs.rentPrice = '租金請填整數';
+      const dep = Number(fDeposit);
+      if (!fDeposit.trim()) errs.deposit = '請填按金，可以填 0';
+      else if (!Number.isFinite(dep) || dep < 0) errs.deposit = '按金唔可以係負數';
+      else if (!Number.isInteger(dep)) errs.deposit = '按金請填整數';
+      const n = Number(fRentN);
+      if (!fRentN.trim() || !Number.isInteger(n) || n < 1) errs.rentN = '租期至少係 1';
+    }
+    if (fPhotos.length === 0) errs.photos = '請至少上傳一張相，買家要睇到件貨係咩樣先會問';
+    setFieldErrors(errs);
+    return Object.keys(errs).length === 0;
+  };
+
+  const submitSell = async () => {
+    setError('');
+    if (!validate()) return;
+    setSubmitting(true);
+    const payload = {
+      title: fTitle,
+      category: fCategory,
+      subject: fSubject,
+      grade: fGrade,
+      condition: fCondition,
+      price: fPrice,
+      kind: fKind,
+      ...(fKind === '租借'
+        ? { rentPrice: fRentPrice, rentPeriod: { n: Number(fRentN), unit: fRentUnit }, deposit: fDeposit }
+        : {}),
+      district: fDistrict,
+      publisher: fPublisher,
+      year: fYear,
+      desc: fDesc,
+      photos: fPhotos,
+    };
+    if (editId) {
+      const r = await call('updateListing', { id: editId, ...payload });
+      setSubmitting(false);
+      if (!r.ok) {
+        setError(r.error || '改唔到');
+        return;
+      }
+      updateMyListing(editId, {
+        ...payload,
+        price: Number(fPrice),
+        ...(fKind === '租借'
+          ? { rentPrice: Number(fRentPrice), rentPeriod: { n: Number(fRentN), unit: fRentUnit }, deposit: Number(fDeposit) }
+          : { rentPrice: undefined, rentPeriod: undefined, deposit: undefined }),
+      });
+      router.push(`/listing/${editId}?fresh=1`);
+      return;
+    }
+    const r = await call('createListing', payload);
+    setSubmitting(false);
+    if (!r.ok) {
+      setError(r.error || '放唔到貨');
+      return;
+    }
+    // 成功放上架：清走草稿；自己放嘅貨存喺呢部機嘅 localStorage，reload 之後仲喺度
+    try {
+      window.localStorage.removeItem(DRAFT_KEY);
+    } catch {
+      // 唔理
+    }
+    saveMyListing(r.listing);
+    router.push(`/listing/${r.listing.id}?fresh=1`);
+  };
+
+  const clearDraft = () => {
+    try {
+      window.localStorage.removeItem(DRAFT_KEY);
+    } catch {
+      // 唔理
+    }
+    setFTitle('');
+    setFPrice('');
+    setFKind('出售');
+    setFRentPrice('');
+    setFRentN('1');
+    setFRentUnit('月');
+    setFDeposit('');
+    setFDesc('');
+    setFPublisher('');
+    setFYear('');
+    setFPhotos([]);
+    setDraftSaved(false);
+  };
+
+  // 建議租金：書價 × 租期比率（星期 5%、月 15%、學期 30%），賣家可以照跟或者自己改
+  const rentSuggestion =
+    fKind === '租借' && Number(fPrice) > 0
+      ? suggestedRent(Number(fPrice), { n: Number(fRentN) > 0 ? Number(fRentN) : 1, unit: fRentUnit })
+      : null;
+
+  // 即時預覽：未放上架都睇到張卡出嚟係咩樣
+  const preview: Listing = {
+    id: 'preview',
+    title: fTitle.trim() || '書名未填',
+    category: fCategory,
+    subject: fSubject,
+    grade: fGrade,
+    publisher: fPublisher.trim() || '—',
+    year: fYear.trim() || '—',
+    condition: fCondition,
+    price: Number(fPrice) > 0 ? Number(fPrice) : 0,
+    kind: fKind,
+    ...(fKind === '租借'
+      ? {
+          rentPrice: Number(fRentPrice) > 0 ? Number(fRentPrice) : rentSuggestion || 0,
+          rentPeriod: { n: Number(fRentN) > 0 ? Number(fRentN) : 1, unit: fRentUnit },
+          deposit: Number(fDeposit) >= 0 ? Number(fDeposit) : 0,
+        }
+      : {}),
+    district: fDistrict,
+    seller: '我',
+    status: '有貨',
+    desc: fDesc,
+    photos: fPhotos,
+    color: '#A64B32',
+    mine: true,
+    createdAt: Date.now(),
+    views: 0,
+  };
+
+  return (
+    <>
+      <h1>{editId ? '改貨' : '放貨'}</h1>
+      {draftSaved && !editId && (
+        <p className="small" role="status">
+          草稿已自動儲存，轉頁或者 refresh 返嚟都唔會唔見。 <button type="button" className="clear-filters" onClick={clearDraft}>清走草稿</button>
+        </p>
+      )}
+      {error && (
+        <div className="error" role="alert">
+          {error}
+        </div>
+      )}
+      <div className="form">
+        <div className="field">
+          <label>
+            相片 <span className="req">（必填，至少一張，最多 {MAX_PHOTOS} 張）</span>
+          </label>
+          <div className="photo-pick">
+            <label className="btn btn-primary photo-btn">
+              <CameraIcon size={18} /> 影相
+              <input type="file" accept="image/*" capture="environment" hidden onChange={(e) => { addPhotos(e.target.files); e.target.value = ''; }} />
+            </label>
+            <label className="btn btn-ghost photo-btn">
+              <ImageIcon size={18} /> 由相簿揀相
+              <input type="file" accept="image/*" multiple hidden onChange={(e) => { addPhotos(e.target.files); e.target.value = ''; }} />
+            </label>
+          </div>
+          <div className="hint">相會公開俾買家睇，唔好影到電話、地址或者其他私隱。</div>
+          {uploading && <p className="small" role="status">上傳緊…</p>}
+          {uploadError && (
+            <div className="field-error" role="alert">
+              {uploadError}
+            </div>
+          )}
+          {fieldErrors.photos && <div className="field-error">{fieldErrors.photos}</div>}
+          {fPhotos.length > 0 && (
+            <div className="photo-thumbs">
+              {fPhotos.map((src, i) => (
+                <div key={src} className="photo-thumb">
+                  <img src={src} alt={`第 ${i + 1} 張相`} />
+                  <span className="photo-num">{i + 1}</span>
+                  <div className="photo-tools">
+                    <button type="button" aria-label={`第 ${i + 1} 張相向前移`} disabled={i === 0} onClick={() => movePhoto(i, -1)}>
+                      ←
+                    </button>
+                    <button type="button" aria-label={`第 ${i + 1} 張相向後移`} disabled={i === fPhotos.length - 1} onClick={() => movePhoto(i, 1)}>
+                      →
+                    </button>
+                    <button type="button" aria-label={`刪除第 ${i + 1} 張相`} onClick={() => removePhoto(i)}>
+                      ✕
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="field">
+          <label>
+            即時預覽 <span className="req">（未放上架）</span>
+          </label>
+          <ListingCard listing={preview} showFav={false} />
+        </div>
+
+        <div className="field">
+          <label htmlFor="f-title">
+            書名 <span className="req">（必填）</span>
+          </label>
+          <input
+            id="f-title"
+            type="text"
+            placeholder="例如：新編中國語文（中三）"
+            value={fTitle}
+            className={fieldErrors.title ? 'invalid' : ''}
+            onChange={(e) => {
+              setFTitle(e.target.value);
+              clearFieldError('title');
+            }}
+          />
+          {fieldErrors.title && <div className="field-error">{fieldErrors.title}</div>}
+          {dupWarning && (
+            <div className="dup-warn">
+              已經有人放緊同一本書（{dupWarning.subject}，HK${dupWarning.price}）：{' '}
+              <Link href={`/listing/${dupWarning.id}`}>{dupWarning.title}</Link>。你可以照放，或者去睇下人哋賣幾錢。
+            </div>
+          )}
+        </div>
+        <div className="field">
+          <label>
+            類別 <span className="req">（必填）</span>
+          </label>
+          <div className="chips">
+            {(meta?.categories || []).map((c) => (
+              <button key={c} type="button" className={`chip${fCategory === c ? ' active' : ''}`} onClick={() => setFCategory(c as Category)}>
+                {c}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="field">
+          <label htmlFor="f-subject">
+            科目 <span className="req">（必填）</span>
+          </label>
+          <select id="f-subject" value={fSubject} onChange={(e) => setFSubject(e.target.value)}>
+            {(meta?.subjects || []).map((s) => (
+              <option key={s} value={s}>
+                {s}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="field">
+          <label htmlFor="f-grade">
+            年級 <span className="req">（必填）</span>
+          </label>
+          <select id="f-grade" value={fGrade} onChange={(e) => setFGrade(e.target.value)}>
+            {(meta?.grades || []).map((g) => (
+              <option key={g} value={g}>
+                {g}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="field">
+          <label htmlFor="f-condition">
+            新舊程度 <span className="req">（必填）</span>
+          </label>
+          <select id="f-condition" value={fCondition} onChange={(e) => setFCondition(e.target.value as Condition)}>
+            {(meta?.conditions || []).map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="field">
+          <label>
+            出售定租借 <span className="req">（必填）</span>
+          </label>
+          <div className="chips">
+            <button type="button" className={`chip${fKind === '出售' ? ' active' : ''}`} onClick={() => setFKind('出售')}>
+              出售
+            </button>
+            <button type="button" className={`chip${fKind === '租借' ? ' active' : ''}`} onClick={() => setFKind('租借')}>
+              租借
+            </button>
+          </div>
+        </div>
+        <div className="field">
+          <label htmlFor="f-price">
+            {fKind === '租借' ? '書價（HK$）' : '價錢（HK$）'} <span className="req">（必填）</span>
+          </label>
+          <input
+            id="f-price"
+            type="number"
+            min="1"
+            placeholder="例如：60"
+            value={fPrice}
+            className={fieldErrors.price ? 'invalid' : ''}
+            onChange={(e) => {
+              setFPrice(e.target.value);
+              clearFieldError('price');
+            }}
+          />
+          {fieldErrors.price && <div className="field-error">{fieldErrors.price}</div>}
+          {priceHint && <div className="price-hint">{priceHint}</div>}
+          <div className="hint">面交畀現金，App 入面唔會收錢。</div>
+        </div>
+        {fKind === '租借' && (
+          <>
+            <div className="field">
+              <label htmlFor="f-rent-n">
+                租期 <span className="req">（必填）</span>
+              </label>
+              <div className="rent-period-row">
+                <input
+                  id="f-rent-n"
+                  type="number"
+                  min="1"
+                  inputMode="numeric"
+                  value={fRentN}
+                  className={fieldErrors.rentN ? 'invalid' : ''}
+                  onChange={(e) => {
+                    setFRentN(e.target.value);
+                    clearFieldError('rentN');
+                  }}
+                />
+                <select aria-label="租期單位" value={fRentUnit} onChange={(e) => setFRentUnit(e.target.value as RentUnit)}>
+                  <option value="星期">星期</option>
+                  <option value="月">個月</option>
+                  <option value="學期">個學期</option>
+                </select>
+              </div>
+              {fieldErrors.rentN && <div className="field-error">{fieldErrors.rentN}</div>}
+            </div>
+            <div className="field">
+              <label htmlFor="f-rent-price">
+                租金（HK$／{rentPeriodLabel({ n: Number(fRentN) > 0 ? Number(fRentN) : 1, unit: fRentUnit })}) <span className="req">（必填）</span>
+              </label>
+              <input
+                id="f-rent-price"
+                type="number"
+                min="1"
+                placeholder="例如：15"
+                value={fRentPrice}
+                className={fieldErrors.rentPrice ? 'invalid' : ''}
+                onChange={(e) => {
+                  setFRentPrice(e.target.value);
+                  clearFieldError('rentPrice');
+                }}
+              />
+              {fieldErrors.rentPrice && <div className="field-error">{fieldErrors.rentPrice}</div>}
+              {rentSuggestion !== null && (
+                <div className="price-hint">
+                  建議租金 HK${rentSuggestion}（書價 HK${Number(fPrice)}，{rentPeriodLabel({ n: Number(fRentN) > 0 ? Number(fRentN) : 1, unit: fRentUnit })}）{' '}
+                  <button type="button" className="clear-filters" onClick={() => setFRentPrice(String(rentSuggestion))}>
+                    用建議價
+                  </button>
+                </div>
+              )}
+            </div>
+            <div className="field">
+              <label htmlFor="f-deposit">
+                按金（HK$） <span className="req">（必填，可以填 0）</span>
+              </label>
+              <input
+                id="f-deposit"
+                type="number"
+                min="0"
+                placeholder="例如：50"
+                value={fDeposit}
+                className={fieldErrors.deposit ? 'invalid' : ''}
+                onChange={(e) => {
+                  setFDeposit(e.target.value);
+                  clearFieldError('deposit');
+                }}
+              />
+              {fieldErrors.deposit && <div className="field-error">{fieldErrors.deposit}</div>}
+              <div className="hint">書爛咗或者唔見咗，喺按金入面扣，扣幾多你話事；逾期唔還，扣晒成筆按金。</div>
+            </div>
+          </>
+        )}
+        <div className="field">
+          <label htmlFor="f-district">
+            地區 <span className="req">（必填）</span>
+          </label>
+          <select id="f-district" value={fDistrict} onChange={(e) => setFDistrict(e.target.value)}>
+            {(meta?.districts || []).map((d) => (
+              <option key={d} value={d}>
+                {d}
+              </option>
+            ))}
+          </select>
+          <div className="hint">淨係顯示地區，唔好填詳細地址。</div>
+        </div>
+        <div className="field">
+          <label htmlFor="f-publisher">出版社（選填）</label>
+          <input id="f-publisher" type="text" placeholder="例如：啟思" value={fPublisher} onChange={(e) => setFPublisher(e.target.value)} />
+        </div>
+        <div className="field">
+          <label htmlFor="f-year">年份（選填）</label>
+          <input id="f-year" type="text" placeholder="例如：2024" value={fYear} onChange={(e) => setFYear(e.target.value)} />
+        </div>
+        <div className="field">
+          <label htmlFor="f-desc">簡介（選填）</label>
+          <textarea id="f-desc" placeholder="講下書況，例如有冇筆記、爛唔爛" value={fDesc} onChange={(e) => setFDesc(e.target.value)} />
+        </div>
+        <button className="btn btn-primary btn-block" onClick={submitSell} disabled={submitting || uploading}>
+          {submitting ? '放緊…' : editId ? '儲存修改' : '放上架'}
+        </button>
+      </div>
+    </>
+  );
+}
