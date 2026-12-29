@@ -4,6 +4,10 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { HomeIcon, SearchIcon, PlusIcon, ChatIcon, UserIcon, BookIcon } from './icons';
 
+import ThemeToggle from './ThemeToggle';
+import CommandPalette from './CommandPalette';
+import { openCommandPalette } from '@/lib/commandPalette';
+
 const NAV = [
   { href: '/', label: '主頁', Icon: HomeIcon, isActive: (p: string) => p === '/' },
   { href: '/#search', label: '搜尋', Icon: SearchIcon, isActive: (_p: string) => false },
@@ -46,13 +50,20 @@ export default function Shell({ children }: { children: React.ReactNode }) {
               value={navQ}
               onChange={(e) => setNavQ(e.target.value)}
             />
+            <button type="button" className="topnav-cmdk" onClick={openCommandPalette} aria-label="快速搜尋（⌘K）">
+              ⌘K
+            </button>
             <button type="submit">搜尋</button>
           </form>
-          <Link className="btn btn-primary topnav-cta" href="/sell">放貨</Link>
+          <div className="topnav-cta">
+            <ThemeToggle />
+            <Link className="btn btn-primary" href="/sell">放貨</Link>
+          </div>
         </div>
       </header>
 
       <main id="main" className="wrap view">{children}</main>
+      <CommandPalette />
 
       {!hideBottomNav && (
         <nav className="bottomnav" aria-label="底部選單">

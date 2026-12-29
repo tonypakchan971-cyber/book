@@ -9,6 +9,7 @@ import { motion, MotionConfig, AnimatePresence, useAnimationControls } from 'mot
 import { MOTION_EASE, DETAIL_ENTER_RISE_PX, DETAIL_ENTER_S, GALLERY_SLIDE_PX, GALLERY_SLIDE_S, GALLERY_SETTLE_S, LIGHTBOX_SPRING } from '@/lib/motion';
 import NumberFlow from '@number-flow/react';
 import { loadMyListings, updateMyListing } from '@/lib/myListings';
+import PublishCheck from './PublishCheck';
 import { hasReported, saveReport, REPORT_REASONS } from '@/lib/reports';
 import Cover from '@/components/Cover';
 import ListingCard, { Avatar, FavButton } from '@/components/ListingCard';
@@ -42,6 +43,7 @@ export default function ListingDetailClient({ id }: { id: string }) {
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
   const [notice, setNotice] = useState('');
+  const [isFresh, setIsFresh] = useState(false);
   const [error, setError] = useState('');
   const [others, setOthers] = useState<Listing[]>([]);
   const [similar, setSimilar] = useState<Listing[]>([]);
@@ -115,7 +117,10 @@ export default function ListingDetailClient({ id }: { id: string }) {
 
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
-    if (q.get('fresh') === '1') setNotice('已經放上架，買家而家搵到你件貨');
+    if (q.get('fresh') === '1') {
+      setNotice('已經放上架，買家而家搵到你件貨');
+      setIsFresh(true);
+    }
     setReported(hasReported(id));
   }, [id]);
 
@@ -175,6 +180,7 @@ export default function ListingDetailClient({ id }: { id: string }) {
 
   const share = async () => {
     const url = window.location.href;
+    setIsFresh(false);
     try {
       await navigator.clipboard.writeText(url);
       setNotice('已經複製連結，可以分享俾朋友');
@@ -187,6 +193,7 @@ export default function ListingDetailClient({ id }: { id: string }) {
     saveReport(id, reportReason);
     setReported(true);
     setShowReport(false);
+    setIsFresh(false);
     setNotice('已經記錄你嘅舉報。留意：呢個版本只係存喺呢部機，未有真人審核，正式版會交俾管理員跟進。');
   };
 
@@ -226,7 +233,8 @@ export default function ListingDetailClient({ id }: { id: string }) {
         <ArrowLeftIcon size={18} /> 返去瀏覽
       </Link>
       {notice && (
-        <div className="notice" role="status">
+        <div className={`notice${isFresh ? ' notice-publish' : ''}`} role="status">
+          {isFresh && <PublishCheck />}
           {notice}
         </div>
       )}

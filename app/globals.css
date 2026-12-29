@@ -9,6 +9,7 @@
   --muted: #6E6258;
   --line: #E2E0DB;
   --accent: #D92B1F;
+  --accent-text: #D92B1F; /* 細字連結用嘅紅：淺色同主色一樣，深色要光啲先睇到 */
   --accent-dark: #B02418;
   --accent-soft: #FDECEA;
   --sold: #6B5D4F;
@@ -43,9 +44,46 @@
   --motion-spring: cubic-bezier(0.32, 0.72, 0.24, 1);
   --motion-stagger: 24ms;
 }
+/* 深色模式：跟返同一套變數，唔另起一套顏色。主紅 #D92B1F 照舊（掣底白字對比不變）；
+   細字連結用 --accent-text 光啲嘅紅，先至喺深底睇得清楚。 */
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #1F1B18;
+  --surface: #2B2622;
+  --ink: #F2EEE9;
+  --muted: #B3A89C;
+  --line: #3E3831;
+  --accent: #D92B1F;
+  --accent-text: #F07568;
+  --accent-dark: #F0A49B;
+  --accent-soft: #3A201C;
+  --sold: #A99E90;
+  --danger: #F08070;
+  --danger-soft: #3A201C;
+  --tip-bg: #33291A;
+  --tip-line: #5C4A26;
+  --tip-ink: #F2D492;
+  --skel: #3A342E;
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, .3), 0 2px 8px rgba(0, 0, 0, .25);
+  --shadow-float: 0 8px 24px rgba(0, 0, 0, .45), 0 2px 6px rgba(0, 0, 0, .3);
+}
+/* 深色：少數寫死咗淺色嘅位要跟住轉，唔係會睇唔到字 */
+html[data-theme="dark"] .notice,
+html[data-theme="dark"] .meetup-agreed { background: var(--accent-soft); border-color: #5A322B; color: #F6C9C2; }
+html[data-theme="dark"] .error { border-color: #5A322B; color: #F6C9C2; }
+html[data-theme="dark"] .summary-card { border-color: #5A322B; }
+html[data-theme="dark"] .badge.sold { background: #3A342E; }
+html[data-theme="dark"] .btn-primary:disabled { background: #4A4238; color: #8A7F72; }
+html[data-theme="dark"] .btn-danger { border-color: #5A322B; }
+html[data-theme="dark"] .skel { background: linear-gradient(90deg, var(--skel) 25%, #443D34 50%, var(--skel) 75%); }
+html[data-theme="dark"] .fav-btn { background: rgba(43, 38, 34, .92); }
+html[data-theme="dark"] .gallery-nav { background: rgba(43, 38, 34, .9); }
+html[data-theme="dark"] .photo-tools button { background: rgba(43, 38, 34, .92); }
+html[data-theme="dark"] .step-nav { box-shadow: 0 -4px 12px rgba(0, 0, 0, .4); }
+
 html { -webkit-text-size-adjust: 100%; }
 body { margin: 0; background: var(--bg); color: var(--ink); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans TC", "PingFang HK", "Microsoft JhengHei", sans-serif; line-height: 1.6; }
-a { color: var(--accent); }
+a { color: var(--accent-text); }
 button { font: inherit; cursor: pointer; transition: transform var(--motion-press) var(--motion-spring), background-color var(--motion-press) ease, border-color var(--motion-press) ease; }
 button:active { transform: scale(.97); }
 /* 減弱動態：全部變即刻出現，唔播滑動、縮放 */
@@ -73,6 +111,9 @@ h3 { font-size: var(--text-body); margin: 0; }
 .sub { color: var(--muted); margin: 0 0 var(--space-3); }
 .small { font-size: var(--text-small); color: var(--muted); }
 .notice { background: var(--accent-soft); border: 1px solid #F2C4BC; color: #7A1F16; padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); margin: var(--space-2) 0; }
+/* 放上架成功剔（anime.js）：剔跟住 notice 文字並排，淨係 publish 嗰個 notice 用 flex */
+.notice-publish { display: flex; align-items: center; gap: var(--space-2); }
+.publish-check { flex: none; color: var(--accent-text); }
 .error { background: var(--danger-soft); border: 1px solid #EFC9C2; color: var(--danger); padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); margin: var(--space-2) 0; }
 
 /* 頂部導航（電腦版） */
@@ -84,8 +125,9 @@ h3 { font-size: var(--text-body); margin: 0; }
 .topnav-menu { display: flex; gap: var(--space-1); }
 .topnav-menu a { padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); color: var(--ink); text-decoration: none; }
 .topnav-menu a:hover { background: var(--accent-soft); }
-.topnav-menu a.active { color: var(--accent); font-weight: 700; }
-.topnav-cta { justify-self: end; }
+.topnav-menu a.active { color: var(--accent-text); font-weight: 700; }
+.topnav-cta { justify-self: end; display: flex; align-items: center; gap: var(--space-2); }
+.topnav-cta .btn { flex: none; }
 
 /* 底部導航（手機版） */
 .bottomnav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 50; background: var(--surface); border-top: 1px solid var(--line); display: grid; grid-template-columns: repeat(5, 1fr); padding-bottom: env(safe-area-inset-bottom); }
@@ -110,7 +152,7 @@ h3 { font-size: var(--text-body); margin: 0; }
 .chip.active { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 700; }
 .filters { display: grid; grid-template-columns: 1fr; gap: var(--space-2); margin-bottom: var(--space-2); }
 .filters select, .filters input { width: 100%; padding: var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); }
-.clear-filters { background: none; border: none; color: var(--accent); padding: var(--space-1) 0; font-size: var(--text-body); text-align: left; }
+.clear-filters { background: none; border: none; color: var(--accent-text); padding: var(--space-1) 0; font-size: var(--text-body); text-align: left; }
 .filter-row { display: flex; gap: var(--space-3); align-items: center; margin: var(--space-2) 0; }
 
 /* 篩選 bottom sheet：撳「篩選」先彈出嚟（Plasma 式：全程由底部滑上，遮罩獨立淡入，背景唔郁）。z-index 要高過底部導航（50），唔係 sheet 底部嘅掣會俾導航冚住撳唔到 */
@@ -181,7 +223,7 @@ h3 { font-size: var(--text-body); margin: 0; }
 .fav-btn svg { flex: none; }
 
 
-.avatar { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); font-weight: 700; font-size: var(--text-small); flex: none; }
+.avatar { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%; background: var(--accent-soft); color: var(--accent-text); font-weight: 700; font-size: var(--text-small); flex: none; }
 .avatar-md { width: 36px; height: 36px; font-size: var(--text-body); }
 
 /* 骨架（skeleton）：載入嗰陣用，唔係「載入緊…」文字 */
@@ -230,7 +272,7 @@ h3 { font-size: var(--text-body); margin: 0; }
 .info-row .k { color: var(--muted); flex: none; }
 .info-row .v { text-align: right; }
 .action-bar { position: sticky; bottom: 72px; margin-top: var(--space-3); }
-.back { background: none; border: none; color: var(--accent); padding: var(--space-2) 0; font-size: var(--text-body); display: inline-flex; align-items: center; gap: var(--space-1); text-decoration: none; }
+.back { background: none; border: none; color: var(--accent-text); padding: var(--space-2) 0; font-size: var(--text-body); display: inline-flex; align-items: center; gap: var(--space-1); text-decoration: none; }
 
 /* 傾偈 */
 .unread-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: var(--accent); color: #fff; font-size: var(--text-small); font-weight: 700; flex: none; }
@@ -317,9 +359,13 @@ h3 { font-size: var(--text-body); margin: 0; }
 .step-nav .sell-submit { flex: 1; }
 .step-back-text { background: none; border: none; padding: var(--space-2) 0; color: var(--ink); font-weight: 700; font-size: var(--text-body); cursor: pointer; }
 .step-nav-spacer { flex: 1; }
-/* 第 4 步選填資料：預設閂埋，撳開先見到 */
+/* 第 4 步選填資料：Radix Accordion（無障礙：aria-expanded、鍵盤操作內置；開合高度動畫用 Radix 官方 pattern，時長跟 --motion-msg） */
 .optionals-toggle { display: flex; justify-content: space-between; align-items: center; width: 100%; background: none; border: none; border-bottom: 1px solid var(--line); padding: var(--space-2) 0; font-weight: 700; font-size: var(--text-body); color: var(--ink); cursor: pointer; }
 .optionals-body { overflow: hidden; display: flex; flex-direction: column; gap: var(--space-3); padding-top: var(--space-3); }
+.optionals-body[data-state="open"] { animation: accordion-down var(--motion-msg) var(--motion-spring); }
+.optionals-body[data-state="closed"] { animation: accordion-up var(--motion-msg) var(--motion-spring); }
+@keyframes accordion-down { from { height: 0; } to { height: var(--radix-accordion-content-height); } }
+@keyframes accordion-up { from { height: var(--radix-accordion-content-height); } to { height: 0; } }
 /* 轉步滑動唔可以整出橫向 scrollbar：viewport 夾住，panel 照返 .form 嗰個 column + gap */
 .step-viewport { overflow: hidden; }
 .step-panel { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
@@ -334,6 +380,9 @@ h3 { font-size: var(--text-body); margin: 0; }
 .field textarea { min-height: 80px; resize: vertical; }
 .field .hint { font-size: var(--text-small); color: var(--muted); margin-top: var(--space-1); }
 /* 放貨相片：影相／揀相掣 + 縮圖（預覽、刪除、調序） */
+/* 桌面拖放上傳（react-dropzone）：平時唔見樣，拖緊相嗰陣先出虛線框；透明邊框令佈局唔會跳 */
+.photo-drop { border: 2px dashed transparent; border-radius: var(--radius-md); padding: var(--space-2); margin: calc(var(--space-2) * -1); }
+.photo-drop.drag-active { border-color: var(--accent); background: var(--accent-soft); }
 .photo-pick { display: flex; gap: var(--space-2); }
 .photo-btn { display: inline-flex; align-items: center; gap: var(--space-1); }
 .photo-thumbs { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-2); margin-top: var(--space-2); }
@@ -353,8 +402,13 @@ h3 { font-size: var(--text-body); margin: 0; }
 .photo-pct { position: absolute; color: #fff; font-weight: 700; font-size: var(--text-small); }
 
 .mine-row { background: var(--surface); border: none; border-radius: var(--radius-md); padding: var(--space-3); margin-top: var(--space-2); box-shadow: var(--shadow-card); }
+/* 外觀（深色模式掣）：一行，左字右掣 */
+.theme-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+/* Mine 統計圖（ECharts）：固定高，闊跟住版面 */
+.mine-chart { height: 180px; width: 100%; }
+.chart-row { padding: var(--space-2) var(--space-3); }
 .summary-card { display: flex; align-items: center; gap: var(--space-2); background: var(--accent-soft); border: 1px solid #F2C4BC; border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); margin-top: var(--space-2); text-decoration: none; color: var(--ink); }
-.summary-card b { color: var(--accent); }
+.summary-card b { color: var(--accent-text); }
 /* 詳情：分享／舉報／相關貨 — 副掣明顯輕過主掣：透明底、冇陰影、細一級 */
 .detail-actions { display: flex; gap: var(--space-2); margin-top: var(--space-2); }
 .detail-actions .btn { flex: 1; text-align: center; background: transparent; border: 1px solid var(--line); box-shadow: none; font-weight: 400; color: var(--muted); }
@@ -389,13 +443,31 @@ h3 { font-size: var(--text-body); margin: 0; }
 .reminder-card b { display: block; }
 .reminder-card span { color: var(--muted); font-size: var(--text-body); }
 /* 傾偈列表：已確認今日／聽日面交嗰行加一行紅字細字 */
-.thread-meetup { display: block; font-size: var(--text-small); color: var(--accent); font-weight: 700; }
+.thread-meetup { display: block; font-size: var(--text-small); color: var(--accent-text); font-weight: 700; }
 /* 電腦版頂部搜尋框 */
 .topnav-search { display: none; }
 @media (min-width: 720px) {
   .topnav-search { display: flex; gap: var(--space-1); justify-content: flex-end; }
   .topnav-search input { width: 200px; padding: var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); font-size: var(--text-body); }
   .topnav-search button { border: none; background: var(--accent); color: #fff; border-radius: var(--radius-sm); padding: var(--space-2) var(--space-3); font-weight: 700; }
+  /* 快速搜尋掣（cmdk）：唔係主掣，唔好用紅底 */
+  .topnav-search button.topnav-cmdk { background: var(--surface); border: 1px solid var(--line); color: var(--muted); font-weight: 400; padding: 4px 8px; }
+
+/* 快速搜尋（cmdk）：⌘K / Ctrl+K 開，手機撳 ⌘K 掣開；overlay 遮住成版，Esc 或者撳遮罩閂埋 */
+.cmdk-overlay { position: fixed; inset: 0; z-index: 70; background: rgba(31, 27, 24, .5); display: flex; align-items: flex-start; justify-content: center; padding: 12vh var(--space-3) var(--space-3); }
+.cmdk { width: 100%; max-width: 560px; background: var(--surface); border-radius: var(--radius-lg); box-shadow: var(--shadow-float); overflow: hidden; }
+.cmdk-input-row { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-3); border-bottom: 1px solid var(--line); }
+.cmdk-input-row input { flex: 1; border: none; outline: none; background: none; font-size: var(--text-body); color: var(--ink); min-width: 0; }
+.cmdk-esc { flex: none; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 2px 8px; font-size: var(--text-small); color: var(--muted); cursor: pointer; }
+.cmdk [cmdk-list] { max-height: 320px; overflow-y: auto; padding: var(--space-2); }
+.cmdk [cmdk-group-heading] { padding: var(--space-2) var(--space-2) var(--space-1); font-size: var(--text-small); font-weight: 700; color: var(--muted); }
+.cmdk [cmdk-item] { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2); border-radius: var(--radius-md); cursor: pointer; font-size: var(--text-body); color: var(--ink); }
+.cmdk [cmdk-item][data-selected="true"] { background: var(--accent-soft); }
+.cmdk-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cmdk-meta { flex: none; color: var(--muted); font-size: var(--text-small); }
+.cmdk-status { padding: var(--space-2) var(--space-3); color: var(--muted); font-size: var(--text-small); }
+/* 手機主頁搜尋列嘅 ⌘K 掣 */
+.cmdk-trigger { flex: none; }
 }
 .mine-row h3 { font-size: var(--text-body); }
 .mine-actions { display: flex; gap: var(--space-2); margin-top: var(--space-2); flex-wrap: wrap; }

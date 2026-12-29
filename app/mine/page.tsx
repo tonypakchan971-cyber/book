@@ -9,6 +9,8 @@ import { loadFavourites } from '@/lib/favourites';
 import { unreadCount } from '@/lib/chatState';
 import { motion, MotionConfig } from 'motion/react';
 import { MOTION_EASE, CARD_ENTER_RISE_PX, CARD_ENTER_S, cardEnterDelay } from '@/lib/motion';
+import ThemeToggle from '@/components/ThemeToggle';
+import MineChart from '@/components/MineChart';
 import ListingCard from '@/components/ListingCard';
 
 export default function Mine() {
@@ -122,6 +124,25 @@ export default function Mine() {
             有 <b>{unread} 個傾偈</b>有未讀回覆，撳入去睇下。
           </span>
         </Link>
+      )}
+      <section className="section" aria-label="外觀">
+        <div className="section-head">
+          <h2>外觀</h2>
+        </div>
+        <div className="mine-row theme-row">
+          <span>深色模式</span>
+          <ThemeToggle label="深色模式開關" />
+        </div>
+      </section>
+      {myListings.length > 0 && (
+        <section className="section" aria-label="我放嘅貨統計">
+          <div className="section-head">
+            <h2>我嘅貨・按類別</h2>
+          </div>
+          <div className="mine-row chart-row">
+            <MineChart listings={myListings} />
+          </div>
+        </section>
       )}
       {loading ? (
         <div aria-hidden="true">

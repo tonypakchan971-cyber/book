@@ -7,6 +7,14 @@ export const metadata: Metadata = { title: '二手教科書', description: '全�
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="zh-Hant-HK">
+      <head>
+        {/* 深色模式：喺 paint 之前就定好 data-theme，唔好閃一下淺色先轉深色；邏輯同 lib/theme.ts 一致 */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{var t=localStorage.getItem('theme');if(t!=='dark'&&t!=='light'){t=window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.dataset.theme=t;}catch(e){}})();`,
+          }}
+        />
+      </head>
       <body>
         <Shell>{children}</Shell>
       </body>

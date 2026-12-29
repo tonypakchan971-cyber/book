@@ -40,3 +40,7 @@ export const MSG_POP_RISE_PX = 8;
 export const PROPOSAL_SWAP_S = 0.22;
 // 收藏心心：撳嗰陣由細彈大，有少少 overshoot 再定住
 export const FAV_POP_SPRING = { type: 'spring', stiffness: 550, damping: 22 } as const;
+// 放上架成功剔（anime.js）：畫圈 + 畫剔，每筆時長
+export const PUBLISH_CHECK_DRAW_S = 0.5;
+// 放上架成功剔：兩筆之間嘅間隔
+export const PUBLISH_CHECK_STAGGER_S = 0.15;

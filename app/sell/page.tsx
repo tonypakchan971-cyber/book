@@ -10,6 +10,8 @@ import ListingCard from '@/components/ListingCard';
 import { CameraIcon, CloseIcon, ImageIcon } from '@/components/icons';
 import { AnimatePresence, motion, MotionConfig, useReducedMotion } from 'motion/react';
 import { MOTION_EASE, STEP_SLIDE_PX, STEP_SLIDE_S, STEP_FIELD_RISE_PX, STEP_FIELD_STAGGER_S, STEP_FIELD_S, PROGRESS_BAR_SPRING, BTN_TAP_SCALE, BTN_TAP_SPRING } from '@/lib/motion';
+import { useDropzone } from 'react-dropzone';
+import * as Accordion from '@radix-ui/react-accordion';
 import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { SortableContext, arrayMove, rectSortingStrategy, sortableKeyboardCoordinates, useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
@@ -484,7 +486,7 @@ export default function Sell() {
     });
   };
 
-  const addPhotos = (files: FileList | null) => {
+  const addPhotos = (files: File[] | FileList | null) => {
     if (!files || files.length === 0) return;
     const picked = Array.from(files);
     // 10 張上限計埋未上傳完嗰啲
@@ -504,6 +506,19 @@ export default function Sell() {
     setPending((prev) => [...prev, ...items]);
     void processQueue();
   };
+
+  // 桌面拖放上傳（react-dropzone）：noClick/noKeyboard，唔搶原有影相／揀相掣，淨係處理拖放；
+  // 電話冇拖放，行為不變。accept 同 /api/upload 嗰套一致（JPEG／PNG／WebP）。
+  const { getRootProps, isDragActive } = useDropzone({
+    onDrop: (accepted) => {
+      if (accepted.length > 0) addPhotos(accepted);
+    },
+    onDropRejected: () => setUploadError('淨係接受 JPEG、PNG、WebP 相片'),
+    accept: { 'image/jpeg': ['.jpg', '.jpeg'], 'image/png': ['.png'], 'image/webp': ['.webp'] },
+    multiple: true,
+    noClick: true,
+    noKeyboard: true,
+  });
 
   const movePhoto = (i: number, dir: 1 | -1) => {
     setFPhotos((prev) => {
@@ -819,45 +834,47 @@ export default function Sell() {
               <label>
                 相片 <span className="req">（必填，至少一張，最多 {MAX_PHOTOS} 張）</span>
               </label>
-              <div className="photo-pick">
-                <label className="btn btn-primary photo-btn">
-                  <CameraIcon size={18} /> 影相
-                  <input type="file" accept="image/*" capture="environment" hidden onChange={(e) => { addPhotos(e.target.files); e.target.value = ''; }} />
-                </label>
-                <label className="btn btn-ghost photo-btn">
-                  <ImageIcon size={18} /> 由相簿揀相
-                  <input type="file" accept="image/*" multiple hidden onChange={(e) => { addPhotos(e.target.files); e.target.value = ''; }} />
-                </label>
+              <div className={`photo-drop${isDragActive ? ' drag-active' : ''}`} {...getRootProps({ role: 'group', 'aria-label': '拖放相片到呢度上傳' })}>
+                <div className="photo-pick">
+                  <label className="btn btn-primary photo-btn">
+                    <CameraIcon size={18} /> 影相
+                    <input type="file" accept="image/*" capture="environment" hidden onChange={(e) => { addPhotos(e.target.files); e.target.value = ''; }} />
+                  </label>
+                  <label className="btn btn-ghost photo-btn">
+                    <ImageIcon size={18} /> 由相簿揀相
+                    <input type="file" accept="image/*" multiple hidden onChange={(e) => { addPhotos(e.target.files); e.target.value = ''; }} />
+                  </label>
+                </div>
+                <div className="hint">{isDragActive ? '放開以上傳相片' : '相會公開俾買家睇，唔好影到電話、地址或者其他私隱。拖住相片可以調位，第一張係封面。'}</div>
+                {uploadError && (
+                  <div className="field-error" role="alert">
+                    {uploadError}
+                  </div>
+                )}
+                {fieldErrors.photos && <div className="field-error">{fieldErrors.photos}</div>}
+                {(fPhotos.length > 0 || pendingPhotos.length > 0) && (
+                  <div className="photo-thumbs">
+                    {fPhotos.length > 0 && (
+                      <DndContext sensors={photoSensors} collisionDetection={closestCenter} onDragEnd={onPhotoDragEnd}>
+                        <SortableContext items={fPhotos} strategy={rectSortingStrategy}>
+                          {fPhotos.map((src, i) => (
+                            <SortablePhotoThumb key={src} src={src} index={i} total={fPhotos.length} onMove={movePhoto} onRemove={removePhoto} />
+                          ))}
+                        </SortableContext>
+                      </DndContext>
+                    )}
+                    {pendingPhotos.map((p, j) => (
+                      <PendingPhotoThumb
+                        key={p.id}
+                        item={p}
+                        index={fPhotos.length + j}
+                        onRetry={() => retryPending(p.id)}
+                        onCancel={() => cancelPending(p.id)}
+                      />
+                    ))}
+                  </div>
+                )}
               </div>
-              <div className="hint">相會公開俾買家睇，唔好影到電話、地址或者其他私隱。拖住相片可以調位，第一張係封面。</div>
-              {uploadError && (
-                <div className="field-error" role="alert">
-                  {uploadError}
-                </div>
-              )}
-              {fieldErrors.photos && <div className="field-error">{fieldErrors.photos}</div>}
-              {(fPhotos.length > 0 || pendingPhotos.length > 0) && (
-                <div className="photo-thumbs">
-                  {fPhotos.length > 0 && (
-                    <DndContext sensors={photoSensors} collisionDetection={closestCenter} onDragEnd={onPhotoDragEnd}>
-                      <SortableContext items={fPhotos} strategy={rectSortingStrategy}>
-                        {fPhotos.map((src, i) => (
-                          <SortablePhotoThumb key={src} src={src} index={i} total={fPhotos.length} onMove={movePhoto} onRemove={removePhoto} />
-                        ))}
-                      </SortableContext>
-                    </DndContext>
-                  )}
-                  {pendingPhotos.map((p, j) => (
-                    <PendingPhotoThumb
-                      key={p.id}
-                      item={p}
-                      index={fPhotos.length + j}
-                      onRetry={() => retryPending(p.id)}
-                      onCancel={() => cancelPending(p.id)}
-                    />
-                  ))}
-                </div>
-              )}
             </StepField>
 
             <StepField index={1}>
@@ -1110,20 +1127,20 @@ export default function Sell() {
               <div className="hint">淨係顯示地區，唔好填詳細地址。</div>
             </StepField>
             <StepField index={1}>
-              <button type="button" className="optionals-toggle" aria-expanded={showOptionals} onClick={() => setShowOptionals((v) => !v)}>
-                <span>選填資料</span>
-                <span aria-hidden="true">{showOptionals ? '▴' : '▾'}</span>
-              </button>
-              <AnimatePresence initial={false}>
-                {showOptionals && (
-                  <motion.div
-                    key="optionals"
-                    className="optionals-body"
-                    initial={reduceMotion ? false : { height: 0, opacity: 0 }}
-                    animate={{ height: 'auto', opacity: 1 }}
-                    exit={reduceMotion ? { opacity: 0 } : { height: 0, opacity: 0 }}
-                    transition={reduceMotion ? { duration: 0 } : { duration: STEP_FIELD_S, ease: MOTION_EASE }}
-                  >
+              <Accordion.Root
+                type="single"
+                collapsible
+                value={showOptionals ? 'optionals' : ''}
+                onValueChange={(v) => setShowOptionals(v === 'optionals')}
+              >
+                <Accordion.Item value="optionals" className="optionals-item">
+                  <Accordion.Header>
+                    <Accordion.Trigger className="optionals-toggle">
+                      <span>選填資料</span>
+                      <span aria-hidden="true">{showOptionals ? '▴' : '▾'}</span>
+                    </Accordion.Trigger>
+                  </Accordion.Header>
+                  <Accordion.Content className="optionals-body">
                     <StepField index={2}>
                       <label htmlFor="f-publisher">出版社（選填）</label>
                       <input id="f-publisher" type="text" placeholder="例如：啟思" value={fPublisher} onChange={(e) => setFPublisher(e.target.value)} />
@@ -1136,9 +1153,9 @@ export default function Sell() {
                       <label htmlFor="f-desc">簡介（選填）</label>
                       <textarea id="f-desc" placeholder="講下書況，例如有冇筆記、爛唔爛" value={fDesc} onChange={(e) => setFDesc(e.target.value)} />
                     </StepField>
-                  </motion.div>
-                )}
-              </AnimatePresence>
+                  </Accordion.Content>
+                </Accordion.Item>
+              </Accordion.Root>
             </StepField>
             <StepField index={5}>
               <label>檢查一次</label>
