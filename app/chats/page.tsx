@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { call, type ThreadView } from '@/lib/api';
 import { isThreadUnread } from '@/lib/chatState';
 import { Avatar } from '@/components/ListingCard';
-import { timeAgo } from '@/lib/store';
+import { timeAgo, meetupDayLabel } from '@/lib/store';
 
 const REVEAL = 88;
 
@@ -30,6 +30,21 @@ export default function Chats() {
   const closeRow = () => {
     setOpenId(null);
     setConfirmDelete(null);
+  };
+
+  // 已確認今日／聽日面交：行數加一行細字（借出咗嘅話係還書，唔係借書面交）
+  const upcomingLine = (t: ThreadView) => {
+    const rm = t.rental?.status === '借出咗' ? t.rental.returnMeetup : null;
+    if (rm?.status === '已確認') {
+      const dl = meetupDayLabel(rm.date);
+      if (dl === '今日' || dl === '聽日') return `${dl} ${rm.time} 還書`;
+    }
+    const m = t.meetup;
+    if (m?.status === '已確認') {
+      const dl = meetupDayLabel(m.date);
+      if (dl === '今日' || dl === '聽日') return `${dl} ${m.time} ${t.rental ? '借書面交' : '面交'}`;
+    }
+    return null;
   };
 
   const deleteThread = async (threadId: string) => {
@@ -190,6 +205,7 @@ export default function Chats() {
                             </span>
                           )}
                         </span>
+                        {upcomingLine(t) && <span className="thread-meetup">{upcomingLine(t)}</span>}
                       </span>
                     </Link>
                   </div>

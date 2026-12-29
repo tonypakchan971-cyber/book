@@ -1,8 +1,8 @@
 'use client';
-import { Fragment, use, useEffect, useRef, useState } from 'react';
+import { Fragment, use, useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { call, type ThreadView, type Meta } from '@/lib/api';
-import { MEETUP_PLACES, rentPeriodLabel, overdueDays } from '@/lib/store';
+import { MEETUP_PLACES, rentPeriodLabel, overdueDays, meetupDayLabel, type Meetup } from '@/lib/store';
 import { markThreadRead, lastHumanMessageId } from '@/lib/chatState';
 import { ArrowLeftIcon } from '@/components/icons';
 import { Avatar } from '@/components/ListingCard';
@@ -27,6 +27,8 @@ export default function ChatThread({ params }: { params: Promise<{ id: string }>
   const [returnError, setReturnError] = useState('');
   const [busy, setBusy] = useState(false);
   const autoReplyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const sellerConfirmTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const threadRef = useRef<ThreadView | null>(null);
   const msgsRef = useRef<HTMLDivElement | null>(null);
 
   const isRental = !!thread?.rental;
@@ -44,10 +46,47 @@ export default function ChatThread({ params }: { params: Promise<{ id: string }>
     return `${d.getMonth() + 1}月${d.getDate()}日`;
   };
 
+  useEffect(() => {
+    threadRef.current = thread;
+  }, [thread]);
+
   useEffect(() => () => {
     if (autoReplyTimer.current) clearTimeout(autoReplyTimer.current);
+    if (sellerConfirmTimer.current) clearTimeout(sellerConfirmTimer.current);
     if (typingLeaveTimer.current) clearTimeout(typingLeaveTimer.current);
   }, []);
+
+  // 模擬賣家確認（示範）：買家提議之後，賣家打緊字約 2 秒，然後確認。提議已經唔係提議中嗰陣就唔做嘢。
+  const scheduleSellerConfirm = (kind: 'meetup' | 'return') => {
+    if (sellerConfirmTimer.current) clearTimeout(sellerConfirmTimer.current);
+    setTyping(true);
+    sellerConfirmTimer.current = setTimeout(async () => {
+      const cur = threadRef.current;
+      const pending = kind === 'meetup' ? cur?.meetup : cur?.rental?.returnMeetup;
+      if (cur && pending?.status === '提議中' && pending.proposedBy === 'me') {
+        const action = kind === 'meetup' ? 'respondMeetup' : 'respondReturn';
+        const r = await call(action, { threadId: cur.id, accept: true, by: 'other' });
+        if (r.ok) setThread(r.thread);
+      }
+      // 打字提示先滑走 200ms，同上面 sendChat 嗰套一樣
+      setTypingLeaving(true);
+      typingLeaveTimer.current = setTimeout(() => {
+        setTyping(false);
+        setTypingLeaving(false);
+      }, 200);
+    }, 2000);
+  };
+
+  // 面交日子時間一行：12月30日週三 · 15:32
+  const meetupWhenLine = (m: Meetup) =>
+    `${new Date(`${m.date}T00:00:00`).toLocaleDateString('zh-HK', { month: 'long', day: 'numeric', weekday: 'short' })} · ${m.time}`;
+
+  // 已經約好嗰張卡：今日／聽日／已過期放最前做倒數，其他日子淨係顯示日期
+  const meetupAgreedWhen = (m: Meetup) => {
+    const dl = meetupDayLabel(m.date);
+    const line = meetupWhenLine(m);
+    return dl === '今日' || dl === '聽日' || dl === '已過期' ? `${dl} · ${line}` : line;
+  };
 
   useEffect(() => {
     call('meta').then((r) => {
@@ -100,8 +139,8 @@ export default function ChatThread({ params }: { params: Promise<{ id: string }>
     markThreadRead(thread.id, lastHumanMessageId(thread));
   }, [thread]);
 
-  const confirmMeetup = async () => {
-    if (!thread) return;
+  const proposeMeetup = async () => {
+    if (!thread || busy) return;
     const place = mPlace === '其他' ? mCustomPlace.trim() : mPlace;
     if (!mDate) {
       setMeetupError('請揀日期');
@@ -116,9 +155,59 @@ export default function ChatThread({ params }: { params: Promise<{ id: string }>
       return;
     }
     setMeetupError('');
-    const r = await call('confirmMeetup', { threadId: thread.id, date: mDate, time: mTime, place });
+    setBusy(true);
+    const r = await call('proposeMeetup', { threadId: thread.id, date: mDate, time: mTime, place });
+    setBusy(false);
+    if (r.ok) {
+      setThread(r.thread);
+      setMeetupOpen(false);
+      if (r.thread.meetup?.status === '提議中' && r.thread.meetup.proposedBy === 'me') scheduleSellerConfirm('meetup');
+    } else setMeetupError(r.error || '約唔到');
+  };
+
+  // 回覆對方嘅面交提議（買家撳確認／拒絕）
+  const respondMeetup = async (accept: boolean) => {
+    if (!thread || busy) return;
+    setBusy(true);
+    const r = await call('respondMeetup', { threadId: thread.id, accept, by: 'me' });
+    setBusy(false);
     if (r.ok) setThread(r.thread);
-    else setMeetupError(r.error || '約唔到');
+    else setError(r.error || '回覆唔到');
+  };
+
+  // 回覆對方嘅還書提議（買家撳確認／拒絕）
+  const respondReturn = async (accept: boolean) => {
+    if (!thread || busy) return;
+    setBusy(true);
+    const r = await call('respondReturn', { threadId: thread.id, accept, by: 'me' });
+    setBusy(false);
+    if (r.ok) setThread(r.thread);
+    else setError(r.error || '回覆唔到');
+  };
+
+  const cancelReturn = async () => {
+    if (!thread || busy) return;
+    setBusy(true);
+    const r = await call('cancelReturn', { threadId: thread.id });
+    setBusy(false);
+    if (r.ok) setThread(r.thread);
+  };
+
+  // 改提議：開返表單，填返原本嘅日期、時間、地點
+  const openEditMeetup = (m: Meetup, isReturn: boolean) => {
+    setMDate(m.date);
+    setMTime(m.time);
+    if ((MEETUP_PLACES[thread?.listing?.district || ''] || []).includes(m.place)) {
+      setMPlace(m.place);
+      setMCustomPlace('');
+    } else {
+      setMPlace('其他');
+      setMCustomPlace(m.place);
+    }
+    setMeetupError('');
+    setReturnError('');
+    if (isReturn) setReturnOpen(true);
+    else setMeetupOpen(true);
   };
 
   const cancelMeetup = async () => {
@@ -149,6 +238,7 @@ export default function ChatThread({ params }: { params: Promise<{ id: string }>
     if (r.ok) {
       setThread(r.thread);
       setMeetupOpen(false);
+      if (r.thread.meetup?.status === '提議中' && r.thread.meetup.proposedBy === 'me') scheduleSellerConfirm('meetup');
     } else {
       setMeetupError(r.error || '約唔到');
     }
@@ -175,6 +265,7 @@ export default function ChatThread({ params }: { params: Promise<{ id: string }>
     if (r.ok) {
       setThread(r.thread);
       setReturnOpen(false);
+      if (r.thread.rental?.returnMeetup?.status === '提議中' && r.thread.rental.returnMeetup.proposedBy === 'me') scheduleSellerConfirm('return');
     } else {
       setReturnError(r.error || '約唔到');
     }
@@ -210,6 +301,228 @@ export default function ChatThread({ params }: { params: Promise<{ id: string }>
       </div>
     );
   }
+
+  const meetup = thread.meetup;
+  const returnMeetup = rental?.returnMeetup || null;
+
+  const formProps = {
+    meetupTip: meta?.meetupTip || '建議去人多嘅公眾地方交收，面交畀現金',
+    district: thread.listing?.district || '',
+    mDate,
+    setMDate,
+    mTime,
+    setMTime,
+    mPlace,
+    setMPlace,
+    mCustomPlace,
+    setMCustomPlace,
+    busy,
+  };
+
+  // 底部卡片：面交提議／已確認／租借狀態（if/else，唔用巢狀 ternary）
+  const renderBottom = () => {
+    if (!isRental) {
+      if (!meetup) {
+        return meetupOpen ? (
+          <MeetupForm {...formProps} error={meetupError} confirmLabel="約見面交" onConfirm={proposeMeetup} onClose={() => setMeetupOpen(false)} />
+        ) : (
+          <button className="btn btn-ghost btn-block meetup-toggle" onClick={() => setMeetupOpen(true)}>
+            約見面交
+          </button>
+        );
+      }
+      if (meetup.status === '已確認') {
+        return (
+          <div className="meetup-agreed">
+            <p>已經約好面交</p>
+            <p className="when">{meetupAgreedWhen(meetup)}</p>
+            <p className="where">{meetup.place}</p>
+            <button className="btn btn-danger" onClick={cancelMeetup}>
+              取消今次約見
+            </button>
+          </div>
+        );
+      }
+      if (meetup.status === '提議中' && meetup.proposedBy === 'me') {
+        if (meetupOpen) {
+          return <MeetupForm {...formProps} error={meetupError} confirmLabel="改提議" onConfirm={proposeMeetup} onClose={() => setMeetupOpen(false)} />;
+        }
+        return (
+          <ProposalCard title={`等${thread.seller}確認`} when={meetupWhenLine(meetup)} place={meetup.place}>
+            <button className="btn btn-ghost" onClick={cancelMeetup} disabled={busy}>
+              取消提議
+            </button>
+            <button className="btn btn-primary" onClick={() => openEditMeetup(meetup, false)}>
+              改提議
+            </button>
+          </ProposalCard>
+        );
+      }
+      if (meetup.status === '提議中') {
+        return (
+          <ProposalCard title={`${thread.seller}提議面交`} when={meetupWhenLine(meetup)} place={meetup.place}>
+            <button className="btn btn-primary" onClick={() => respondMeetup(true)} disabled={busy}>
+              確認
+            </button>
+            <button className="btn btn-ghost" onClick={() => respondMeetup(false)} disabled={busy}>
+              拒絕
+            </button>
+          </ProposalCard>
+        );
+      }
+      // 已拒絕／已過期：可以再約過
+      if (meetupOpen) {
+        return <MeetupForm {...formProps} error={meetupError} confirmLabel="約見面交" onConfirm={proposeMeetup} onClose={() => setMeetupOpen(false)} />;
+      }
+      return (
+        <div className="meetup-note">
+          <p>
+            {meetup.status === '已拒絕'
+              ? meetup.proposedBy === 'me'
+                ? `${thread.seller}拒絕咗呢個提議，可以再約過。`
+                : '你拒絕咗呢個提議，可以再約過。'
+              : '提議已過期，可以再約過。'}
+          </p>
+          <button className="btn btn-ghost btn-block meetup-toggle" onClick={() => setMeetupOpen(true)}>
+            約見面交
+          </button>
+        </div>
+      );
+    }
+    // 租借
+    if (!rental) return null;
+    if (rental.status === '已歸還') {
+      return (
+        <div className="meetup-agreed">
+          <p>已經還書</p>
+          <p className="small" style={{ margin: 0 }}>
+            賣家確認收到，件貨已經重新上架。
+          </p>
+        </div>
+      );
+    }
+    if (rental.status === '借出咗') {
+      return (
+        <>
+          <div className="meetup-agreed">
+            <p>已經借出</p>
+            <p className="when">
+              還書日期{' '}
+              {new Date(`${rental.dueDate}T00:00:00`).toLocaleDateString('zh-HK', { month: 'long', day: 'numeric', weekday: 'short' })}
+            </p>
+            {overdue > 0 && <p className="when">逾期 {overdue} 日</p>}
+          </div>
+          {returnMeetup ? (
+            returnMeetup.status === '已確認' ? (
+              <div className="meetup-agreed">
+                <p>已經約好還書</p>
+                <p className="when">{meetupAgreedWhen(returnMeetup)}</p>
+                <p className="where">{returnMeetup.place}</p>
+                <button className="btn btn-primary btn-block" onClick={confirmReturned} disabled={busy}>
+                  確認已收書
+                </button>
+              </div>
+            ) : returnMeetup.status === '提議中' && returnMeetup.proposedBy === 'me' ? (
+              returnOpen ? (
+                <MeetupForm {...formProps} error={returnError} confirmLabel="改提議" onConfirm={arrangeReturn} onClose={() => setReturnOpen(false)} />
+              ) : (
+                <ProposalCard title={`等${thread.seller}確認還書`} when={meetupWhenLine(returnMeetup)} place={returnMeetup.place}>
+                  <button className="btn btn-ghost" onClick={cancelReturn} disabled={busy}>
+                    取消提議
+                  </button>
+                  <button className="btn btn-primary" onClick={() => openEditMeetup(returnMeetup, true)}>
+                    改提議
+                  </button>
+                </ProposalCard>
+              )
+            ) : returnMeetup.status === '提議中' ? (
+              <ProposalCard title={`${thread.seller}提議還書`} when={meetupWhenLine(returnMeetup)} place={returnMeetup.place}>
+                <button className="btn btn-primary" onClick={() => respondReturn(true)} disabled={busy}>
+                  確認
+                </button>
+                <button className="btn btn-ghost" onClick={() => respondReturn(false)} disabled={busy}>
+                  拒絕
+                </button>
+              </ProposalCard>
+            ) : returnOpen ? (
+              <MeetupForm {...formProps} error={returnError} confirmLabel="約還書面交" onConfirm={arrangeReturn} onClose={() => setReturnOpen(false)} />
+            ) : (
+              <div className="meetup-note">
+                <p>{returnMeetup.status === '已拒絕' ? '對方拒絕咗還書提議，可以再約過。' : '還書提議已過期，可以再約過。'}</p>
+                <button className="btn btn-ghost btn-block meetup-toggle" onClick={openReturnForm}>
+                  約還書面交
+                </button>
+              </div>
+            )
+          ) : returnOpen ? (
+            <MeetupForm {...formProps} error={returnError} confirmLabel="約還書面交" onConfirm={arrangeReturn} onClose={() => setReturnOpen(false)} />
+          ) : (
+            <button className="btn btn-ghost btn-block meetup-toggle" onClick={openReturnForm}>
+              約還書面交
+            </button>
+          )}
+        </>
+      );
+    }
+    // 未借出：借書提議／表單
+    if (meetup) {
+      if (meetup.status === '提議中' && meetup.proposedBy === 'me') {
+        if (meetupOpen) {
+          return <MeetupForm {...formProps} error={meetupError} confirmLabel="改提議" onConfirm={confirmBorrow} onClose={() => setMeetupOpen(false)} />;
+        }
+        return (
+          <ProposalCard
+            title={`等${thread.seller}確認借書`}
+            when={meetupWhenLine(meetup)}
+            place={meetup.place}
+            extra={`HK$${rental.rentPrice}／${rentPeriodLabel(rental.period)} · 按金 HK$${rental.deposit}`}
+          >
+            <button className="btn btn-ghost" onClick={cancelMeetup} disabled={busy}>
+              取消提議
+            </button>
+            <button className="btn btn-primary" onClick={() => openEditMeetup(meetup, false)}>
+              改提議
+            </button>
+          </ProposalCard>
+        );
+      }
+      if (meetup.status === '提議中') {
+        return (
+          <ProposalCard
+            title={`${thread.seller}提議借書`}
+            when={meetupWhenLine(meetup)}
+            place={meetup.place}
+            extra={`HK$${rental.rentPrice}／${rentPeriodLabel(rental.period)} · 按金 HK$${rental.deposit}`}
+          >
+            <button className="btn btn-primary" onClick={() => respondMeetup(true)} disabled={busy}>
+              確認
+            </button>
+            <button className="btn btn-ghost" onClick={() => respondMeetup(false)} disabled={busy}>
+              拒絕
+            </button>
+          </ProposalCard>
+        );
+      }
+      if (meetupOpen) {
+        return <MeetupForm {...formProps} error={meetupError} confirmLabel="約借書面交" onConfirm={confirmBorrow} onClose={() => setMeetupOpen(false)} />;
+      }
+      return (
+        <div className="meetup-note">
+          <p>{meetup.status === '已拒絕' ? `${thread.seller}拒絕咗借書提議，可以再約過。` : '借書提議已過期，可以再約過。'}</p>
+          <button className="btn btn-ghost btn-block meetup-toggle" onClick={() => setMeetupOpen(true)}>
+            約借書面交
+          </button>
+        </div>
+      );
+    }
+    return meetupOpen ? (
+      <MeetupForm {...formProps} error={meetupError} confirmLabel="約借書面交" onConfirm={confirmBorrow} onClose={() => setMeetupOpen(false)} />
+    ) : (
+      <button className="btn btn-ghost btn-block meetup-toggle" onClick={() => setMeetupOpen(true)}>
+        約借書面交
+      </button>
+    );
+  };
 
   return (
     <div className="chat-page">
@@ -278,116 +591,7 @@ export default function ChatThread({ params }: { params: Promise<{ id: string }>
           </div>
         )}
       </div>
-      {thread.meetup && !isRental ? (
-        <div className="meetup-agreed">
-          <p>已經約好面交</p>
-          <p className="when">
-            {new Date(`${thread.meetup.date}T00:00:00`).toLocaleDateString('zh-HK', { month: 'long', day: 'numeric', weekday: 'short' })} · {thread.meetup.time}
-          </p>
-          <p className="where">{thread.meetup.place}</p>
-          <button className="btn btn-danger" onClick={cancelMeetup}>
-            取消今次約見
-          </button>
-        </div>
-      ) : isRental && rental ? (
-        rental.status === '已歸還' ? (
-          <div className="meetup-agreed">
-            <p>已經還書</p>
-            <p className="small" style={{ margin: 0 }}>
-              賣家確認收到，件貨已經重新上架。
-            </p>
-          </div>
-        ) : rental.status === '借出咗' ? (
-          <>
-            <div className="meetup-agreed">
-              <p>已經借出</p>
-              <p className="when">
-                還書日期{' '}
-                {new Date(`${rental.dueDate}T00:00:00`).toLocaleDateString('zh-HK', { month: 'long', day: 'numeric', weekday: 'short' })}
-              </p>
-              {overdue > 0 && <p className="when">逾期 {overdue} 日</p>}
-            </div>
-            {rental.returnMeetup ? (
-              <div className="meetup-agreed">
-                <p>已經約好還書</p>
-                <p className="when">
-                  {new Date(`${rental.returnMeetup.date}T00:00:00`).toLocaleDateString('zh-HK', { month: 'long', day: 'numeric', weekday: 'short' })} · {rental.returnMeetup.time}
-                </p>
-                <p className="where">{rental.returnMeetup.place}</p>
-                <button className="btn btn-primary btn-block" onClick={confirmReturned} disabled={busy}>
-                  確認已收書
-                </button>
-              </div>
-            ) : returnOpen ? (
-              <MeetupForm
-                meetupTip={meta?.meetupTip || '建議去人多嘅公眾地方交收，面交畀現金'}
-                district={thread.listing?.district || ''}
-                mDate={mDate}
-                setMDate={setMDate}
-                mTime={mTime}
-                setMTime={setMTime}
-                mPlace={mPlace}
-                setMPlace={setMPlace}
-                mCustomPlace={mCustomPlace}
-                setMCustomPlace={setMCustomPlace}
-                error={returnError}
-                busy={busy}
-                confirmLabel="約還書"
-                onConfirm={arrangeReturn}
-                onClose={() => setReturnOpen(false)}
-              />
-            ) : (
-              <button className="btn btn-ghost btn-block meetup-toggle" onClick={openReturnForm}>
-                約還書
-              </button>
-            )}
-          </>
-        ) : meetupOpen ? (
-          <MeetupForm
-            meetupTip={meta?.meetupTip || '建議去人多嘅公眾地方交收，面交畀現金'}
-            district={thread.listing?.district || ''}
-            mDate={mDate}
-            setMDate={setMDate}
-            mTime={mTime}
-            setMTime={setMTime}
-            mPlace={mPlace}
-            setMPlace={setMPlace}
-            mCustomPlace={mCustomPlace}
-            setMCustomPlace={setMCustomPlace}
-            error={meetupError}
-            busy={busy}
-            confirmLabel="約借書面交"
-            onConfirm={confirmBorrow}
-            onClose={() => setMeetupOpen(false)}
-          />
-        ) : (
-          <button className="btn btn-ghost btn-block meetup-toggle" onClick={() => setMeetupOpen(true)}>
-            約借書面交
-          </button>
-        )
-      ) : meetupOpen ? (
-        <MeetupForm
-          meetupTip={meta?.meetupTip || '建議去人多嘅公眾地方交收，面交畀現金'}
-          district={thread.listing?.district || ''}
-          mDate={mDate}
-          setMDate={setMDate}
-          mTime={mTime}
-          setMTime={setMTime}
-          mPlace={mPlace}
-          setMPlace={setMPlace}
-          mCustomPlace={mCustomPlace}
-          setMCustomPlace={setMCustomPlace}
-          error={meetupError}
-          busy={busy}
-          confirmLabel="約見面交"
-          onConfirm={confirmMeetup}
-          onClose={() => setMeetupOpen(false)}
-        />
-      ) : (
-        <button className="btn btn-ghost btn-block meetup-toggle" onClick={() => setMeetupOpen(true)}>
-          約見面交
-        </button>
-      )}
+      {renderBottom()}
       <div className="chat-input">
         <input
           type="text"
@@ -403,6 +607,19 @@ export default function ChatThread({ params }: { params: Promise<{ id: string }>
           傳送
         </button>
       </div>
+    </div>
+  );
+}
+
+// 面交提議卡：等對方確認／對方提議等你確認（出現用 msg-in，同訊息一樣）
+function ProposalCard(props: { title: string; when: string; place: string; extra?: string; children?: ReactNode }) {
+  return (
+    <div className="meetup-proposal">
+      <p>{props.title}</p>
+      <p className="when">{props.when}</p>
+      <p className="where">{props.place}</p>
+      {props.extra && <p className="small">{props.extra}</p>}
+      <div className="meetup-proposal-actions">{props.children}</div>
     </div>
   );
 }

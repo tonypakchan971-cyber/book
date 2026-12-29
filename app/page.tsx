@@ -1,6 +1,7 @@
 'use client';
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
+import Link from 'next/link';
 import type { Listing } from '@/lib/store';
 import { call, type Meta } from '@/lib/api';
 import { loadMyListings, mergeListings, filterLocal } from '@/lib/myListings';
@@ -41,6 +42,7 @@ function HomeContent() {
   const [kind, setKind] = useState('');
   const [sort, setSort] = useState<Sort>('newest');
   const [error, setError] = useState('');
+  const [upcoming, setUpcoming] = useState<{ threadId: string; listingId: string; title: string; date: string; time: string; place: string; dayLabel: string; label: string }[]>([]);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [sheetClosing, setSheetClosing] = useState(false);
   const sheetCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -107,6 +109,9 @@ function HomeContent() {
   useEffect(() => {
     call('meta').then((r) => {
       if (r.ok) setMeta(r);
+    });
+    call('listUpcomingMeetups').then((r) => {
+      if (r.ok) setUpcoming(r.meetups);
     });
   }, []);
 
@@ -200,6 +205,18 @@ function HomeContent() {
   return (
     <>
       <h1>二手教科書</h1>
+
+      {upcoming.length > 0 && (
+        <div className="reminders" aria-label="面交提醒">
+          {upcoming.map((u) => (
+            <Link key={`${u.threadId}-${u.date}-${u.time}`} className="reminder-card msg-in" href={`/chat/${u.listingId}`}>
+              <b>{u.dayLabel} {u.time} · {u.place}</b>
+              <span>{u.label} · {u.title}</span>
+            </Link>
+          ))}
+        </div>
+      )}
+
       <div className="search-row">
         <input
           id="search-input"

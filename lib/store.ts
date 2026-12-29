@@ -45,10 +45,45 @@ export interface ChatMessage {
   createdAt: number;
 }
 
+export type MeetupStatus = '提議中' | '已確認' | '已拒絕' | '已過期';
+
 export interface Meetup {
   date: string; // YYYY-MM-DD
   time: string; // HH:MM
   place: string;
+  status: MeetupStatus;
+  proposedBy: 'me' | 'other'; // 邊個提議：我（買家）定對方（賣家）
+  proposedAt: number; // 提議發出嗰陣嘅 ms timestamp，24 小時過期用佢計
+}
+
+/** 面交提議有效期：24 小時 */
+export const MEETUP_PROPOSAL_TTL_MS = 24 * 3600_000;
+
+/** 提議係咪過期：提議中 + 發出超過 24 小時 */
+export function isMeetupExpired(m: Meetup | null): boolean {
+  if (!m || m.status !== '提議中') return false;
+  return Date.now() - m.proposedAt > MEETUP_PROPOSAL_TTL_MS;
+}
+
+/** 面交日子 label：今日／聽日／12月30日／已過期（日子已過） */
+export function meetupDayLabel(date: string): string {
+  const d = new Date(`${date}T00:00:00`);
+  if (Number.isNaN(d.getTime())) return '';
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const day = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  const diff = Math.round((day.getTime() - today.getTime()) / 86400000);
+  if (diff < 0) return '已過期';
+  if (diff === 0) return '今日';
+  if (diff === 1) return '聽日';
+  return `${d.getMonth() + 1}月${d.getDate()}日`;
+}
+
+/** 面交時間文字：12月30日 15:32 */
+export function meetupWhenText(date: string, time: string): string {
+  const d = new Date(`${date}T00:00:00`);
+  if (Number.isNaN(d.getTime())) return `${date} ${time}`;
+  return `${d.getMonth() + 1}月${d.getDate()}日 ${time}`;
 }
 
 /** 租借狀態：跟住傾偈行，唔經 App 收錢——租金同按金面交畀現金 */
@@ -308,4 +343,16 @@ export function threadView(st: State, t: ChatThread) {
   const listing = st.listings.find((l) => l.id === t.listingId);
   const msgs = st.messages.filter((m) => m.threadId === t.id).sort((a, b) => a.createdAt - b.createdAt);
   return { ...t, listing: listing ? listingView(listing) : null, messages: msgs, lastMessage: msgs.length ? msgs[msgs.length - 1].text : '' };
+}
+
+/** 讀 thread 嗰陣即場計過期（lazy expiry，冇 cron）：提議中 + 超過 24 小時 → 已過期 + 補一句系統訊息（每條提議只補一次） */
+export function applyMeetupExpiry(st: State, t: ChatThread): void {
+  const expire = (m: Meetup | null, text: string) => {
+    if (m && m.status === '提議中' && Date.now() - m.proposedAt > MEETUP_PROPOSAL_TTL_MS) {
+      m.status = '已過期';
+      st.messages.push({ id: uid(), threadId: t.id, sender: 'system', text, createdAt: Date.now() });
+    }
+  };
+  expire(t.meetup, '提議已過期，可以再約過。');
+  if (t.rental) expire(t.rental.returnMeetup, '還書提議已過期，可以再約過。');
 }

@@ -336,6 +336,24 @@ h3 { font-size: var(--text-body); margin: 0; }
 .meetup-form input, .meetup-form select { width: 100%; padding: var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); }
 .meetup-agreed .when { font-size: var(--text-body); margin: 0 0 var(--space-1); }
 .meetup-agreed .where { font-size: var(--text-body); margin: 0 0 var(--space-2); }
+/* 面交提議卡：等對方確認／對方提議等你確認（出現用 msg-in，同訊息一樣） */
+.meetup-proposal { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); margin-top: var(--space-2); box-shadow: var(--shadow-card); animation: msg-in var(--motion-msg) ease; }
+.meetup-proposal p { margin: 0 0 var(--space-1); font-weight: 700; }
+.meetup-proposal .when { font-size: var(--text-body); margin: 0 0 var(--space-1); font-weight: 400; }
+.meetup-proposal .where { font-size: var(--text-body); margin: 0 0 var(--space-2); font-weight: 400; }
+.meetup-proposal .small { margin: 0 0 var(--space-2); font-weight: 400; }
+.meetup-proposal-actions { display: flex; gap: var(--space-2); }
+.meetup-proposal-actions .btn { flex: 1; }
+/* 面交提議已拒絕／已過期：唔使大卡，細字講一句 + 約見面交掣 */
+.meetup-note { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); margin-top: var(--space-2); }
+.meetup-note p { margin: 0 0 var(--space-2); }
+/* 首頁面交提醒：已確認今日／聽日嘅面交（左邊紅線，用 msg-in 入場） */
+.reminders { display: flex; flex-direction: column; gap: var(--space-2); margin: var(--space-2) 0; }
+.reminder-card { display: block; background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); text-decoration: none; color: var(--ink); animation: msg-in var(--motion-msg) ease; }
+.reminder-card b { display: block; }
+.reminder-card span { color: var(--muted); font-size: var(--text-body); }
+/* 傾偈列表：已確認今日／聽日面交嗰行加一行紅字細字 */
+.thread-meetup { display: block; font-size: var(--text-small); color: var(--accent); font-weight: 700; }
 /* 電腦版頂部搜尋框 */
 .topnav-search { display: none; }
 @media (min-width: 720px) {
