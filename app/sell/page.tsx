@@ -661,7 +661,7 @@ export default function Sell() {
           <label htmlFor="f-desc">簡介（選填）</label>
           <textarea id="f-desc" placeholder="講下書況，例如有冇筆記、爛唔爛" value={fDesc} onChange={(e) => setFDesc(e.target.value)} />
         </div>
-        <button className="btn btn-primary btn-block" onClick={submitSell} disabled={submitting || uploading}>
+        <button className="btn btn-primary btn-block sell-submit" onClick={submitSell} disabled={submitting || uploading}>
           {submitting ? '放緊…' : editId ? '儲存修改' : '放上架'}
         </button>
       </div>
