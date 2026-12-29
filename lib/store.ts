@@ -1,7 +1,7 @@
 // 二手教科書 — 示範數據（demo 級，放喺 server 記憶體，cold start 會 reset）
 // 安全規則：淨係地區，唔係地址；賣家淨係顯示名；全版唔存、唔顯示電話號碼。
 
-export type Category = '教科書' | '補充練習' | '歷屆試題' | '文具';
+export type Category = '教科書' | '補充練習' | '歷屆試題' | '文具' | '個人筆記';
 export type Condition = '全新' | '九成新' | '良好' | '一般';
 export type ListingStatus = '有貨' | '已售出' | '借出咗';
 export type ListingKind = '出售' | '租借';
@@ -88,7 +88,7 @@ export const MEETUP_PLACES: Record<string, string[]> = {
   '將軍澳': ['將軍澳站大堂', 'PopCorn', '將軍澳圖書館'],
 };
 
-export const CATEGORIES: Category[] = ['教科書', '補充練習', '歷屆試題', '文具'];
+export const CATEGORIES: Category[] = ['教科書', '補充練習', '歷屆試題', '文具', '個人筆記'];
 export const SUBJECTS = ['中文', '英文', '數學', '科學', '歷史', '地理', '生物', '化學', '物理', '公民與社會發展', '電腦', '其他'];
 export const GRADES = ['中一', '中二', '中三', '中四', '中五', '中六'];
 export const DISTRICTS = ['屯門', '元朗', '天水圍', '荃灣', '沙田', '大埔', '觀塘', '九龍城', '油尖旺', '葵青', '灣仔', '將軍澳'];
@@ -190,6 +190,12 @@ const rentalSeed: Seed[] = [
   { title: '化學操練（中六）', category: '補充練習', subject: '化學', grade: '中六', publisher: '名創', year: '2024', condition: '良好', price: 40, district: '葵青', seller: '阿威', status: '有貨', desc: '租一個月做埋剩低三分二，附答案，啱最後衝刺。', color: '#7A4A2B', views: 22, photos: ['https://images.unsplash.com/photo-1516979187457-637abb4f9353?w=800&q=80&auto=format&fit=crop'], ageHours: 100, kind: '租借', rentPrice: 5, rentPeriod: { n: 1, unit: '月' }, deposit: 20 },
 ];
 
+/** 個人筆記 seed 貨：一件賣、一件租，排喺租借貨之後 */
+const notesSeed: Seed[] = [
+  { title: '數學精讀筆記（中五）', category: '個人筆記', subject: '數學', grade: '中五', publisher: '—', year: '2024', condition: '九成新', price: 40, district: '沙田', seller: '阿盈', status: '有貨', desc: '自己上堂抄嘅精讀筆記，重點同錯題整理晒，字跡清晰，連埋公式表。溫 DSE 嗰陣靠佢追返進度。', color: '#5B6B3A', views: 58, photos: ['https://images.pexels.com/photos/30539345/pexels-photo-30539345.jpeg?auto=compress&cs=tinysrgb&w=800'], ageHours: 18 },
+  { title: '中文寫作筆記（中六）', category: '個人筆記', subject: '中文', grade: '中六', publisher: '—', year: '2024', condition: '良好', price: 50, district: '屯門', seller: '阿晴', status: '有貨', desc: '上堂心得整理，範文結構同好詞好句都有，租一個月溫寫作卷啱晒。', color: '#A64B32', views: 34, photos: ['https://images.pexels.com/photos/7594480/pexels-photo-7594480.jpeg?auto=compress&cs=tinysrgb&w=800'], ageHours: 26, kind: '租借', rentPrice: 10, rentPeriod: { n: 1, unit: '月' }, deposit: 20 },
+];
+
 export interface State {
   listings: Listing[];
   threads: ChatThread[];
@@ -222,9 +228,20 @@ export function getState(): State {
       mine: false,
     });
   });
+  // 個人筆記 seed 貨，排喺租借貨之後
+  notesSeed.forEach((s, i) => {
+    const { ageHours, ...rest } = s;
+    listings.push({
+      ...rest,
+      kind: rest.kind || '出售',
+      id: `L${String(seed.length + rentalSeed.length + i + 1).padStart(2, '0')}`,
+      createdAt: now - ageHours * 3600_000,
+      mine: false,
+    });
+  });
   // 示範用戶自己放嘅一件貨，等「我的」唔係空
   listings.push({
-    id: 'L30', title: 'Longman English（中三）', category: '教科書', subject: '英文', grade: '中三',
+    id: 'L32', title: 'Longman English（中三）', category: '教科書', subject: '英文', grade: '中三',
     publisher: '培生', year: '2024', condition: '九成新', price: 55, district: '屯門', seller: '我',
     status: '有貨', kind: '出售', desc: '自己放嘅示範貨，用嚟試標已售出同重新上架。', photos: ['https://images.unsplash.com/photo-1517842645767-c639042777db?w=800&q=80&auto=format&fit=crop'], color: '#96690F',
     mine: true, createdAt: now, views: 12,
