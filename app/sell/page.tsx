@@ -631,7 +631,7 @@ export default function Sell() {
         </div>
       )}
       <StepProgress step={step} />
-      <div className="form">
+      <div className="form sell-form">
         <MotionConfig reducedMotion="user">
           <div className="step-viewport">
             <AnimatePresence mode="wait" initial={false}>
