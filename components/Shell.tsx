@@ -15,6 +15,8 @@ const NAV = [
 export default function Shell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
+  // 放貨流程（/sell，包埋 ?edit= 編輯模式）唔要底部導航：用家專心填表，掣列貼實畫面底部；其他頁面照舊
+  const hideBottomNav = pathname === '/sell';
   const [navQ, setNavQ] = useState('');
   const submitNavSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -52,14 +54,16 @@ export default function Shell({ children }: { children: React.ReactNode }) {
 
       <main id="main" className="wrap view">{children}</main>
 
-      <nav className="bottomnav" aria-label="底部選單">
-        {NAV.map(({ href, label, Icon, isActive }) => (
-          <Link key={label} href={href} className={isActive(pathname) ? 'active' : ''}>
-            <Icon size={22} />
-            <span>{label}</span>
-          </Link>
-        ))}
-      </nav>
+      {!hideBottomNav && (
+        <nav className="bottomnav" aria-label="底部選單">
+          {NAV.map(({ href, label, Icon, isActive }) => (
+            <Link key={label} href={href} className={isActive(pathname) ? 'active' : ''}>
+              <Icon size={22} />
+              <span>{label}</span>
+            </Link>
+          ))}
+        </nav>
+      )}
     </div>
   );
 }

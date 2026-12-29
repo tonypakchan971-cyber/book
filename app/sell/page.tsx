@@ -75,14 +75,44 @@ function clampStep(v: unknown): number {
   return Math.min(3, Math.max(0, Math.floor(v)));
 }
 
-/** 相片上傳去 Vercel Blob（經 /api/upload），返 URL 陣列；錯就掟清楚嘅原因出嚟 */
-async function uploadFiles(files: File[]): Promise<string[]> {
-  const fd = new FormData();
-  files.forEach((f) => fd.append('files', f));
-  const res = await fetch('/api/upload', { method: 'POST', body: fd });
-  const j = await res.json();
-  if (!j.ok) throw new Error(j.error || '上傳失敗，請再試一次');
-  return j.urls as string[];
+/** 未上傳完嘅相：揀咗即刻有本地縮圖（object URL），上傳緊嗰陣有真實進度；失敗可以再試。唔寫入草稿，唔參與拖拽調位 */
+interface PendingPhoto {
+  id: string;
+  localUrl: string;
+  file: File;
+  progress: number; // 0–100，真實上傳進度
+  status: 'uploading' | 'failed';
+  error?: string;
+}
+
+/** 單張相上傳去 Vercel Blob（經 /api/upload），返 Blob URL；用 XMLHttpRequest 先有真實 upload 進度（fetch 冇） */
+function uploadSingle(
+  file: File,
+  onProgress: (pct: number) => void,
+  onXhr: (xhr: XMLHttpRequest) => void
+): Promise<{ ok: true; url: string } | { ok: false; error: string; cancelled?: boolean }> {
+  return new Promise((resolve) => {
+    const xhr = new XMLHttpRequest();
+    onXhr(xhr);
+    xhr.open('POST', '/api/upload');
+    xhr.responseType = 'json';
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable) onProgress(Math.min(100, Math.round((e.loaded / e.total) * 100)));
+    };
+    xhr.onload = () => {
+      const j = xhr.response as { ok?: boolean; urls?: string[]; error?: string } | null;
+      if (xhr.status >= 200 && xhr.status < 300 && j && j.ok && Array.isArray(j.urls) && j.urls[0]) {
+        resolve({ ok: true, url: j.urls[0] });
+      } else {
+        resolve({ ok: false, error: (j && j.error) || '上傳失敗，請再試一次' });
+      }
+    };
+    xhr.onerror = () => resolve({ ok: false, error: '上傳失敗，請檢查網絡再試一次' });
+    xhr.onabort = () => resolve({ ok: false, error: '', cancelled: true });
+    const fd = new FormData();
+    fd.append('files', file);
+    xhr.send(fd);
+  });
 }
 
 /** 頂部進度：淨係顯示而家呢步個名 + 一條幼進度條（填充跟住步數彈）；唔顯示其他步嘅名，唔顯示「1 / 4」呢啲數字 */
@@ -159,6 +189,61 @@ function SortablePhotoThumb({
   );
 }
 
+/** 未上傳完嘅相縮圖：即刻見到本地相，上面有真實進度圈 + %；失敗嗰陣有得再試，隨時撳 ✕ 取消。唔參與拖拽調位 */
+function PendingPhotoThumb({
+  item,
+  index,
+  onRetry,
+  onCancel,
+}: {
+  item: PendingPhoto;
+  index: number;
+  onRetry: () => void;
+  onCancel: () => void;
+}) {
+  const pct = Math.round(item.progress);
+  const failed = item.status === 'failed';
+  const R = 26;
+  const C = 2 * Math.PI * R;
+  return (
+    <div
+      className="photo-thumb pending"
+      aria-label={failed ? `第 ${index + 1} 張相上傳失敗` : `第 ${index + 1} 張相上傳緊 ${pct}%`}
+    >
+      <img src={item.localUrl} alt={`第 ${index + 1} 張相`} />
+      <span className="photo-num">{index + 1}</span>
+      <div className="photo-progress" aria-hidden="true">
+        <svg viewBox="0 0 64 64" className="photo-ring">
+          <circle cx="32" cy="32" r={R} className="photo-ring-bg" />
+          <circle
+            cx="32"
+            cy="32"
+            r={R}
+            className="photo-ring-fg"
+            strokeDasharray={C.toFixed(1)}
+            strokeDashoffset={(C * (1 - pct / 100)).toFixed(1)}
+          />
+        </svg>
+        <span className="photo-pct">{failed ? '失敗' : `${pct}%`}</span>
+      </div>
+      <div className="photo-tools">
+        {failed && (
+          <button type="button" aria-label={`再試上傳第 ${index + 1} 張相`} onClick={onRetry}>
+            ↻
+          </button>
+        )}
+        <button
+          type="button"
+          aria-label={failed ? `刪除第 ${index + 1} 張相` : `取消上傳第 ${index + 1} 張相`}
+          onClick={onCancel}
+        >
+          ✕
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export default function Sell() {
   const router = useRouter();
   const [meta, setMeta] = useState<Meta | null>(null);
@@ -187,7 +272,18 @@ export default function Sell() {
   const [fYear, setFYear] = useState('');
   const [fDesc, setFDesc] = useState('');
   const [fPhotos, setFPhotos] = useState<string[]>([]);
-  const [uploading, setUploading] = useState(false);
+  // 未上傳完嘅相（本地縮圖 + 真實進度）：state  driving 畫面，ref 俾上傳 queue 嗰陣讀最新值
+  const [pendingPhotos, setPendingPhotosState] = useState<PendingPhoto[]>([]);
+  const pendingRef = useRef<PendingPhoto[]>([]);
+  const setPending = (next: PendingPhoto[] | ((prev: PendingPhoto[]) => PendingPhoto[])) => {
+    const resolved = typeof next === 'function' ? (next as (prev: PendingPhoto[]) => PendingPhoto[])(pendingRef.current) : next;
+    pendingRef.current = resolved;
+    setPendingPhotosState(resolved);
+  };
+  const pendingXhrRef = useRef(new Map<string, XMLHttpRequest>());
+  const queueActiveRef = useRef(false);
+  // 「仲上傳緊」係由 pending 狀態計出嚟，唔係另一個 state：下一步／放上架撳唔撳得照呢個
+  const uploading = pendingPhotos.some((p) => p.status === 'uploading');
   const [uploadError, setUploadError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -206,6 +302,15 @@ export default function Sell() {
   useEffect(
     () => () => {
       if (navLockTimer.current) clearTimeout(navLockTimer.current);
+    },
+    []
+  );
+
+  // 離開呢頁嗰陣：停晒未上傳完嘅相，收返本地縮圖嘅 object URL
+  useEffect(
+    () => () => {
+      pendingRef.current.forEach((p) => URL.revokeObjectURL(p.localUrl));
+      pendingXhrRef.current.forEach((xhr) => xhr.abort());
     },
     []
   );
@@ -324,24 +429,80 @@ export default function Sell() {
     });
   }, [editLoaded, fSubject, fTitle, editId]);
 
-  const addPhotos = async (files: FileList | null) => {
+  // 上傳 queue：一張一張順住揀嘅次序上傳，等縮圖次序永遠跟揀相次序；成功嗰張先換做 Blob URL 入 fPhotos
+  const processQueue = async () => {
+    if (queueActiveRef.current) return;
+    queueActiveRef.current = true;
+    try {
+      for (;;) {
+        const next = pendingRef.current.find((p) => p.status === 'uploading');
+        if (!next) break;
+        const res = await uploadSingle(
+          next.file,
+          (pct) => {
+            setPending((prev) => prev.map((p) => (p.id === next.id ? { ...p, progress: pct } : p)));
+          },
+          (xhr) => {
+            pendingXhrRef.current.set(next.id, xhr);
+          }
+        );
+        pendingXhrRef.current.delete(next.id);
+        // 途中撳咗 ✕ 取消咗嘅話，呢張已經唔喺 list，直接跳去下一張
+        if (!pendingRef.current.some((p) => p.id === next.id)) continue;
+        if (res.ok) {
+          setPending((prev) => {
+            const item = prev.find((p) => p.id === next.id);
+            if (item) URL.revokeObjectURL(item.localUrl);
+            return prev.filter((p) => p.id !== next.id);
+          });
+          setFPhotos((prev) => [...prev, res.url]);
+          clearFieldError('photos');
+        } else if (!res.cancelled) {
+          setPending((prev) => prev.map((p) => (p.id === next.id ? { ...p, status: 'failed', error: res.error } : p)));
+          setUploadError(res.error);
+        }
+      }
+    } finally {
+      queueActiveRef.current = false;
+    }
+  };
+
+  const retryPending = (id: string) => {
+    setUploadError('');
+    setPending((prev) => prev.map((p) => (p.id === id ? { ...p, status: 'uploading', progress: 0 } : p)));
+    void processQueue();
+  };
+
+  const cancelPending = (id: string) => {
+    const xhr = pendingXhrRef.current.get(id);
+    if (xhr) xhr.abort();
+    pendingXhrRef.current.delete(id);
+    setPending((prev) => {
+      const item = prev.find((p) => p.id === id);
+      if (item) URL.revokeObjectURL(item.localUrl);
+      return prev.filter((p) => p.id !== id);
+    });
+  };
+
+  const addPhotos = (files: FileList | null) => {
     if (!files || files.length === 0) return;
     const picked = Array.from(files);
-    if (fPhotos.length + picked.length > MAX_PHOTOS) {
-      setUploadError(`最多上傳 ${MAX_PHOTOS} 張相，而家已經有 ${fPhotos.length} 張`);
+    // 10 張上限計埋未上傳完嗰啲
+    if (fPhotos.length + pendingPhotos.length + picked.length > MAX_PHOTOS) {
+      setUploadError(`最多上傳 ${MAX_PHOTOS} 張相，而家已經有 ${fPhotos.length + pendingPhotos.length} 張`);
       return;
     }
     setUploadError('');
-    setUploading(true);
-    try {
-      const urls = await uploadFiles(picked);
-      setFPhotos((prev) => [...prev, ...urls]);
-      clearFieldError('photos');
-    } catch (e) {
-      setUploadError(e instanceof Error ? e.message : '上傳失敗，請再試一次');
-    } finally {
-      setUploading(false);
-    }
+    // 揀咗即刻出本地縮圖，唔等上傳完
+    const items: PendingPhoto[] = picked.map((file) => ({
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      localUrl: URL.createObjectURL(file),
+      file,
+      progress: 0,
+      status: 'uploading',
+    }));
+    setPending((prev) => [...prev, ...items]);
+    void processQueue();
   };
 
   const movePhoto = (i: number, dir: 1 | -1) => {
@@ -543,6 +704,10 @@ export default function Sell() {
     } catch {
       // 唔理
     }
+    pendingXhrRef.current.forEach((xhr) => xhr.abort());
+    pendingXhrRef.current.clear();
+    pendingRef.current.forEach((p) => URL.revokeObjectURL(p.localUrl));
+    setPending([]);
     setFTitle('');
     setFPrice('');
     setFKind('出售');
@@ -660,23 +825,33 @@ export default function Sell() {
                 </label>
               </div>
               <div className="hint">相會公開俾買家睇，唔好影到電話、地址或者其他私隱。拖住相片可以調位，第一張係封面。</div>
-              {uploading && <p className="small" role="status">上傳緊…</p>}
               {uploadError && (
                 <div className="field-error" role="alert">
                   {uploadError}
                 </div>
               )}
               {fieldErrors.photos && <div className="field-error">{fieldErrors.photos}</div>}
-              {fPhotos.length > 0 && (
-                <DndContext sensors={photoSensors} collisionDetection={closestCenter} onDragEnd={onPhotoDragEnd}>
-                  <SortableContext items={fPhotos} strategy={rectSortingStrategy}>
-                    <div className="photo-thumbs">
-                      {fPhotos.map((src, i) => (
-                        <SortablePhotoThumb key={src} src={src} index={i} total={fPhotos.length} onMove={movePhoto} onRemove={removePhoto} />
-                      ))}
-                    </div>
-                  </SortableContext>
-                </DndContext>
+              {(fPhotos.length > 0 || pendingPhotos.length > 0) && (
+                <div className="photo-thumbs">
+                  {fPhotos.length > 0 && (
+                    <DndContext sensors={photoSensors} collisionDetection={closestCenter} onDragEnd={onPhotoDragEnd}>
+                      <SortableContext items={fPhotos} strategy={rectSortingStrategy}>
+                        {fPhotos.map((src, i) => (
+                          <SortablePhotoThumb key={src} src={src} index={i} total={fPhotos.length} onMove={movePhoto} onRemove={removePhoto} />
+                        ))}
+                      </SortableContext>
+                    </DndContext>
+                  )}
+                  {pendingPhotos.map((p, j) => (
+                    <PendingPhotoThumb
+                      key={p.id}
+                      item={p}
+                      index={fPhotos.length + j}
+                      onRetry={() => retryPending(p.id)}
+                      onCancel={() => cancelPending(p.id)}
+                    />
+                  ))}
+                </div>
               )}
             </StepField>
 

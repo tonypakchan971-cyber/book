@@ -302,10 +302,10 @@ h3 { font-size: var(--text-body); margin: 0; }
 .step-bar-fill { height: 100%; border-radius: 999px; background: var(--accent); }
 /* 底部掣列黐實底：左邊「返回」係純文字，右邊「下一步」大掣佔六成；最後一步全闊放上架。
    用 fixed 唔用 sticky — sticky 喺碌到最底嗰陣會返去自然位置，浮喺底部導航上面；
-   fixed 就任何碌到邊都貼住底部導航（實測 64px 高 + safe area），中間唔會留一截空位俾內容穿出嚟。
-   之前用 84px 估錯咗導航高度，預覽卡碌到掣列下面嗰陣會穿出嚟。 */
-.step-nav { position: fixed; left: 0; right: 0; bottom: calc(64px + env(safe-area-inset-bottom)); z-index: 40; display: flex; align-items: center; gap: var(--space-2); background: var(--surface); border-top: 1px solid var(--line); padding: var(--space-2) var(--space-3); box-shadow: 0 -4px 12px rgba(0,0,0,.06); }
-@media (min-width: 720px) { .step-nav { left: 50%; right: auto; transform: translateX(-50%); width: min(928px, calc(100% - 32px)); bottom: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius); } }
+   fixed 就任何碌到邊都貼實畫面底部。放貨流程收起咗底部導航（Shell 唔 render .bottomnav），
+   所以唔使再留 64px 俾導航，直接貼實 viewport 底（淨係 safe area）。 */
+.step-nav { position: fixed; left: 0; right: 0; bottom: env(safe-area-inset-bottom); z-index: 40; display: flex; align-items: center; gap: var(--space-2); background: var(--surface); border-top: 1px solid var(--line); padding: var(--space-2) var(--space-3); box-shadow: 0 -4px 12px rgba(0,0,0,.06); }
+@media (min-width: 720px) { .step-nav { left: 50%; right: auto; transform: translateX(-50%); width: min(928px, calc(100% - 32px)); bottom: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); } }
 /* 放貨頁內容底部要留返掣列嘅位，等最後嗰格（即時預覽）碌得晒出嚟，唔會俾掣列冚住 */
 .sell-form { padding-bottom: 80px; }
 .step-nav .step-next { flex: 0 0 60%; margin-left: auto; }
@@ -339,6 +339,13 @@ h3 { font-size: var(--text-body); margin: 0; }
 .photo-tools { position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: center; gap: var(--space-1); padding: var(--space-1); background: rgba(0, 0, 0, .45); }
 .photo-tools button { width: 28px; height: 28px; border-radius: 50%; border: none; background: rgba(255, 255, 255, .92); color: var(--ink); font-size: var(--text-body); display: flex; align-items: center; justify-content: center; padding: 0; }
 .photo-tools button:disabled { opacity: .4; }
+/* 未上傳完嘅相：唔可以拖（唔係 dnd-kit 嗰套），上面有真實進度圈 + % */
+.photo-thumb.pending { cursor: default; }
+.photo-progress { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, .35); }
+.photo-ring { width: 56px; height: 56px; transform: rotate(-90deg); }
+.photo-ring-bg { fill: none; stroke: rgba(255, 255, 255, .35); stroke-width: 5; }
+.photo-ring-fg { fill: none; stroke: var(--accent); stroke-width: 5; stroke-linecap: round; }
+.photo-pct { position: absolute; color: #fff; font-weight: 700; font-size: var(--text-small); }
 
 .mine-row { background: var(--surface); border: none; border-radius: var(--radius-md); padding: var(--space-3); margin-top: var(--space-2); box-shadow: var(--shadow-card); }
 .summary-card { display: flex; align-items: center; gap: var(--space-2); background: var(--accent-soft); border: 1px solid #F2C4BC; border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); margin-top: var(--space-2); text-decoration: none; color: var(--ink); }
