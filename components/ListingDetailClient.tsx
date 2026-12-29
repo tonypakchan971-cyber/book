@@ -5,8 +5,8 @@ import { useRouter } from 'next/navigation';
 import type { Listing } from '@/lib/store';
 import { timeAgo, rentPeriodLabel } from '@/lib/store';
 import { call } from '@/lib/api';
-import { motion, MotionConfig } from 'motion/react';
-import { MOTION_EASE, DETAIL_ENTER_RISE_PX, DETAIL_ENTER_S } from '@/lib/motion';
+import { motion, MotionConfig, AnimatePresence, useAnimationControls } from 'motion/react';
+import { MOTION_EASE, DETAIL_ENTER_RISE_PX, DETAIL_ENTER_S, GALLERY_SLIDE_PX, GALLERY_SLIDE_S, GALLERY_SETTLE_S, LIGHTBOX_SPRING } from '@/lib/motion';
 import NumberFlow from '@number-flow/react';
 import { loadMyListings, updateMyListing } from '@/lib/myListings';
 import { hasReported, saveReport, REPORT_REASONS } from '@/lib/reports';
@@ -50,6 +50,13 @@ export default function ListingDetailClient({ id }: { id: string }) {
   const [reported, setReported] = useState(false);
   const [gIndex, setGIndex] = useState(0);
   const [lightbox, setLightbox] = useState(false);
+  // 撳箭咀轉相：新相由側邊滑入嘅 overlay（蓋住 track，播完即刻對齊 scroll，唔會穿崩）
+  const [slideOverlay, setSlideOverlay] = useState<{ index: number; dir: 1 | -1 } | null>(null);
+  const slideBackup = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // 掃完停低：新相輕微淡入一下
+  const galleryControls = useAnimationControls();
+  const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastPulsedRef = useRef(0);
   const galleryRef = useRef<HTMLDivElement | null>(null);
   // 拖過先唔當撳：手指郁超過 10px 就唔開放大相，等短拖唔會誤觸
   const dragRef = useRef({ x: 0, y: 0, moved: false });
@@ -60,19 +67,40 @@ export default function ListingDetailClient({ id }: { id: string }) {
     if (Math.abs(e.clientX - dragRef.current.x) > 10 || Math.abs(e.clientY - dragRef.current.y) > 10) dragRef.current.moved = true;
   };
 
-  // 相簿：碌嗰陣計返而家睇緊第幾張（snap 置中之後先計）
+  // 相簿：碌嗰陣計返而家睇緊第幾張（snap 置中之後先計）；停低 140ms 冇再碌 = settle，新相淡入一下
   const onGalleryScroll = () => {
     const el = galleryRef.current;
     if (!el) return;
     const w = el.clientWidth || 1;
-    setGIndex(Math.min(Math.max(0, Math.round(el.scrollLeft / w)), Math.max(0, (detail?.photos?.length || 1) - 1)));
+    const idx = Math.min(Math.max(0, Math.round(el.scrollLeft / w)), Math.max(0, (detail?.photos?.length || 1) - 1));
+    setGIndex(idx);
+    if (settleTimer.current) clearTimeout(settleTimer.current);
+    settleTimer.current = setTimeout(() => {
+      if (idx !== lastPulsedRef.current) {
+        lastPulsedRef.current = idx;
+        galleryControls.start({ opacity: [0.8, 1], transition: { duration: GALLERY_SETTLE_S, ease: MOTION_EASE } });
+      }
+    }, 140);
+  };
+  // 轉相播完：track 即刻跳去目標（overlay 蓋住，睇唔到跳），然後收起 overlay
+  const finishSlide = (index: number) => {
+    if (slideBackup.current) {
+      clearTimeout(slideBackup.current);
+      slideBackup.current = null;
+    }
+    const el = galleryRef.current;
+    if (el) el.scrollTo({ left: index * el.clientWidth, behavior: 'auto' });
+    setSlideOverlay(null);
   };
   const goPhoto = (dir: 1 | -1) => {
     const el = galleryRef.current;
     const photos = detail?.photos || [];
     if (!el || photos.length < 2) return;
     const next = (gIndex + dir + photos.length) % photos.length;
-    el.scrollTo({ left: next * el.clientWidth, behavior: 'smooth' });
+    setSlideOverlay({ index: next, dir });
+    // 保險：如果 onAnimationComplete 冇觸發（例如減弱動態），600ms 後都一定要對齊 + 收起
+    if (slideBackup.current) clearTimeout(slideBackup.current);
+    slideBackup.current = setTimeout(() => finishSlide(next), 600);
   };
 
   // 全屏睇相嗰陣撳 Escape 閂埋
@@ -208,7 +236,7 @@ export default function ListingDetailClient({ id }: { id: string }) {
         </div>
       )}
       {detail.photos && detail.photos.length > 0 ? (
-        <div className="gallery" aria-label="貨品相片">
+        <motion.div className="gallery" aria-label="貨品相片" animate={galleryControls}>
           <div className="gallery-track" ref={galleryRef} onScroll={onGalleryScroll} onPointerDown={onGalleryPointerDown} onPointerMove={onGalleryPointerMove}>
             {detail.photos.map((src, i) => (
               <button key={src} type="button" className="gallery-slide" onClick={() => { if (!dragRef.current.moved) setLightbox(true); }} aria-label={`放大睇第 ${i + 1} 張相`}>
@@ -229,16 +257,50 @@ export default function ListingDetailClient({ id }: { id: string }) {
               </span>
             </>
           )}
-        </div>
+          <AnimatePresence initial={false}>
+            {slideOverlay && (
+              <motion.img
+                key={slideOverlay.index}
+                src={detail.photos[slideOverlay.index]}
+                alt=""
+                aria-hidden="true"
+                style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', pointerEvents: 'none' }}
+                initial={{ x: slideOverlay.dir * GALLERY_SLIDE_PX, opacity: 0 }}
+                animate={{ x: 0, opacity: 1 }}
+                transition={{ duration: GALLERY_SLIDE_S, ease: MOTION_EASE }}
+                onAnimationComplete={() => finishSlide(slideOverlay.index)}
+              />
+            )}
+          </AnimatePresence>
+        </motion.div>
       ) : (
         <Cover listing={detail} big />
       )}
-      {lightbox && detail.photos && detail.photos.length > 0 && (
-        <div className="lightbox" role="dialog" aria-modal="true" aria-label="放大相片" onClick={() => setLightbox(false)}>
-          <img src={detail.photos[gIndex]} alt={`${detail.title}（相 ${gIndex + 1}）`} />
-          <span className="lightbox-hint">撳任何地方閂返</span>
-        </div>
-      )}
+      <AnimatePresence>
+        {lightbox && detail.photos && detail.photos.length > 0 && (
+          <motion.div
+            className="lightbox"
+            role="dialog"
+            aria-modal="true"
+            aria-label="放大相片"
+            onClick={() => setLightbox(false)}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.2, ease: MOTION_EASE }}
+          >
+            <motion.img
+              src={detail.photos[gIndex]}
+              alt={`${detail.title}（相 ${gIndex + 1}）`}
+              initial={{ scale: 0.92, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.96, opacity: 0, transition: { duration: 0.2, ease: MOTION_EASE } }}
+              transition={LIGHTBOX_SPRING}
+            />
+            <span className="lightbox-hint">撳任何地方閂返</span>
+          </motion.div>
+        )}
+      </AnimatePresence>
       <div className="detail-price">
         {(detail.kind || '出售') === '租借' && detail.rentPrice && detail.rentPeriod ? (
           <>

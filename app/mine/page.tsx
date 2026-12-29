@@ -7,6 +7,8 @@ import { call, type ThreadView } from '@/lib/api';
 import { loadMyListings, mergeListings, updateMyListing, removeMyListing } from '@/lib/myListings';
 import { loadFavourites } from '@/lib/favourites';
 import { unreadCount } from '@/lib/chatState';
+import { motion, MotionConfig } from 'motion/react';
+import { MOTION_EASE, CARD_ENTER_RISE_PX, CARD_ENTER_S, cardEnterDelay } from '@/lib/motion';
 import ListingCard from '@/components/ListingCard';
 
 export default function Mine() {
@@ -99,7 +101,7 @@ export default function Mine() {
   };
 
   return (
-    <>
+    <MotionConfig reducedMotion="user">
       <h1>我的貨</h1>
       {notice && (
         <div className="notice" role="status">
@@ -132,12 +134,18 @@ export default function Mine() {
           <p>去「放貨」放第一件啦。</p>
         </div>
       ) : (
-        myListings.map((l) => {
+        myListings.map((l, i) => {
           const isRental = (l.kind || '出售') === '租借';
           const dueDate = rentedOut[l.id];
           const overdue = dueDate ? overdueDays(dueDate) : 0;
           return (
-            <div key={l.id} className="mine-row">
+            <motion.div
+              key={l.id}
+              className="mine-row"
+              initial={{ opacity: 0, y: CARD_ENTER_RISE_PX }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: CARD_ENTER_S, ease: MOTION_EASE, delay: cardEnterDelay(i) }}
+            >
               <h3>{l.title}</h3>
               <p className="small">
                 {l.category} · {l.subject} · {l.grade} · {l.condition} · {l.district} · {timeAgo(l.createdAt)}上架 · {l.views} 次瀏覽
@@ -188,7 +196,7 @@ export default function Mine() {
                   </button>
                 )}
               </div>
-            </div>
+            </motion.div>
           );
         })
       )}
@@ -197,10 +205,16 @@ export default function Mine() {
           <div className="section-head">
             <h2>我租緊</h2>
           </div>
-          {renting.map(({ listing, dueDate }) => {
+          {renting.map(({ listing, dueDate }, i) => {
             const overdue = overdueDays(dueDate);
             return (
-              <div key={listing.id} className="mine-row">
+              <motion.div
+                key={listing.id}
+                className="mine-row"
+                initial={{ opacity: 0, y: CARD_ENTER_RISE_PX }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: CARD_ENTER_S, ease: MOTION_EASE, delay: cardEnterDelay(i) }}
+              >
                 <h3>{listing.title}</h3>
                 <p className="small">
                   HK${listing.rentPrice}／{listing.rentPeriod ? rentPeriodLabel(listing.rentPeriod) : ''} · 還書日期 {dueDate}
@@ -211,7 +225,7 @@ export default function Mine() {
                     去傾偈約還書
                   </Link>
                 </div>
-              </div>
+              </motion.div>
             );
           })}
         </section>
@@ -224,12 +238,20 @@ export default function Mine() {
           <p className="small">未收藏過任何貨。見到鍾意嘅貨，撳心心就會存喺呢度。</p>
         ) : (
           <div className="grid">
-            {liked.map((l) => (
-              <ListingCard key={l.id} listing={l} />
+            {liked.map((l, i) => (
+              <motion.div
+                key={l.id}
+                className="mine-liked-card"
+                initial={{ opacity: 0, y: CARD_ENTER_RISE_PX }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: CARD_ENTER_S, ease: MOTION_EASE, delay: cardEnterDelay(i) }}
+              >
+                <ListingCard listing={l} />
+              </motion.div>
             ))}
           </div>
         )}
       </section>
-    </>
+    </MotionConfig>
   );
 }

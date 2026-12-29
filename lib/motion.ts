@@ -14,3 +14,17 @@ export const cardEnterDelay = (i: number) => Math.min(i, 5) * CARD_STAGGER_S;
 // 詳情頁入場：成版一齊淡入 + 輕微上移，一次過，唔逐件排隊
 export const DETAIL_ENTER_RISE_PX = 16;
 export const DETAIL_ENTER_S = 0.35;
+// 相簿轉相：撳箭咀嗰陣新相由側邊滑入（overlay 蓋住 track，轉完即刻對齊 scroll）
+export const GALLERY_SLIDE_PX = 60;
+export const GALLERY_SLIDE_S = 0.28;
+// 相簿掃完 settle：新相輕微淡入一下，唔好閃
+export const GALLERY_SETTLE_S = 0.25;
+// 大圖 lightbox：背景淡入 + 相由 0.92 放大彈入
+export const LIGHTBOX_SPRING = { type: 'spring', stiffness: 300, damping: 26 } as const;
+// 傾偈訊息 pop 入：最後一句先彈，快而輕（scale 0.97 + 上移 8px）
+export const MSG_POP_SPRING = { type: 'spring', stiffness: 500, damping: 30 } as const;
+export const MSG_POP_RISE_PX = 8;
+// 面交提議卡 ↔ 已經約好：crossfade 換卡，唔好即跳
+export const PROPOSAL_SWAP_S = 0.22;
+// 收藏心心：撳嗰陣由細彈大，有少少 overshoot 再定住
+export const FAV_POP_SPRING = { type: 'spring', stiffness: 550, damping: 22 } as const;

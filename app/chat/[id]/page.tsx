@@ -6,6 +6,8 @@ import { MEETUP_PLACES, rentPeriodLabel, overdueDays, meetupDayLabel, type Meetu
 import { markThreadRead, lastHumanMessageId } from '@/lib/chatState';
 import { ArrowLeftIcon } from '@/components/icons';
 import { Avatar } from '@/components/ListingCard';
+import { AnimatePresence, motion, MotionConfig } from 'motion/react';
+import { MOTION_EASE, MSG_POP_SPRING, MSG_POP_RISE_PX, PROPOSAL_SWAP_S } from '@/lib/motion';
 
 export default function ChatThread({ params }: { params: Promise<{ id: string }> }) {
   const { id: listingId } = use(params);
@@ -305,6 +307,27 @@ export default function ChatThread({ params }: { params: Promise<{ id: string }>
   const meetup = thread.meetup;
   const returnMeetup = rental?.returnMeetup || null;
 
+  // 底部卡片換咗邊款（提議 → 已確認／表單開合），crossfade 用嘅 key——淨係 branch 變先換，撳掣／busy 唔會觸發
+  const bottomKey = () => {
+    if (!isRental) {
+      if (!meetup) return meetupOpen ? 'form' : 'toggle';
+      if (meetup.status === '已確認') return 'agreed';
+      if (meetup.status === '提議中') return meetupOpen && meetup.proposedBy === 'me' ? 'form-edit' : `proposal-${meetup.proposedBy}`;
+      return meetupOpen ? 'form-retry' : 'note';
+    }
+    if (!rental) return 'none';
+    if (rental.status === '已歸還') return 'returned';
+    if (rental.status === '借出咗') {
+      if (!returnMeetup) return returnOpen ? 'return-form' : 'return-toggle';
+      if (returnMeetup.status === '已確認') return 'return-agreed';
+      if (returnMeetup.status === '提議中') return returnOpen && returnMeetup.proposedBy === 'me' ? 'return-form-edit' : `return-proposal-${returnMeetup.proposedBy}`;
+      return returnOpen ? 'return-form-retry' : 'return-note';
+    }
+    if (!meetup) return meetupOpen ? 'borrow-form' : 'borrow-toggle';
+    if (meetup.status === '提議中') return meetupOpen && meetup.proposedBy === 'me' ? 'borrow-form-edit' : `borrow-proposal-${meetup.proposedBy}`;
+    return meetupOpen ? 'borrow-form-retry' : 'borrow-note';
+  };
+
   const formProps = {
     meetupTip: meta?.meetupTip || '建議去人多嘅公眾地方交收，面交畀現金',
     district: thread.listing?.district || '',
@@ -525,6 +548,7 @@ export default function ChatThread({ params }: { params: Promise<{ id: string }>
   };
 
   return (
+    <MotionConfig reducedMotion="user">
     <div className="chat-page">
       <div className="chat-topbar">
         <Link className="chat-back" href="/chats" aria-label="返去傾偈列表">
@@ -552,8 +576,15 @@ export default function ChatThread({ params }: { params: Promise<{ id: string }>
         {thread.messages.map((m, i) => {
           const prev = thread.messages[i - 1];
           const showDay = !prev || new Date(prev.createdAt).toDateString() !== new Date(m.createdAt).toDateString();
+          // 得最後一句先 pop 入（新 send／新覆嗰句）；舊訊息 initial={false}，唔會重播
+          const isLast = i === thread.messages.length - 1;
           const bubble = (
-            <div className={`msg ${m.sender}`}>
+            <motion.div
+              className={`msg ${m.sender}`}
+              initial={isLast ? { opacity: 0, y: MSG_POP_RISE_PX, scale: 0.97 } : false}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              transition={MSG_POP_SPRING}
+            >
               {m.text}
               {m.sender !== 'system' && (
                 <div className="msg-time">
@@ -561,7 +592,7 @@ export default function ChatThread({ params }: { params: Promise<{ id: string }>
                   {new Date(m.createdAt).toLocaleTimeString('zh-HK', { hour: '2-digit', minute: '2-digit' })}
                 </div>
               )}
-            </div>
+            </motion.div>
           );
           return (
             <Fragment key={m.id}>
@@ -591,7 +622,7 @@ export default function ChatThread({ params }: { params: Promise<{ id: string }>
           </div>
         )}
       </div>
-      {renderBottom()}
+      <BottomSwap swapKey={bottomKey()}>{renderBottom()}</BottomSwap>
       <div className="chat-input">
         <input
           type="text"
@@ -608,6 +639,25 @@ export default function ChatThread({ params }: { params: Promise<{ id: string }>
         </button>
       </div>
     </div>
+    </MotionConfig>
+  );
+}
+
+// 底部卡片換款 crossfade：提議 → 已確認／表單開合都順滑過渡，唔好即跳（邏輯唔喺呢度，淨係換嘅動畫）
+function BottomSwap({ swapKey, children }: { swapKey: string; children: ReactNode }) {
+  return (
+    <AnimatePresence mode="wait" initial={false}>
+      <motion.div
+        key={swapKey}
+        className="bottom-swap"
+        initial={{ opacity: 0, y: 10, scale: 0.98 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        exit={{ opacity: 0, y: -6, scale: 0.98 }}
+        transition={{ duration: PROPOSAL_SWAP_S, ease: MOTION_EASE }}
+      >
+        {children}
+      </motion.div>
+    </AnimatePresence>
   );
 }
 

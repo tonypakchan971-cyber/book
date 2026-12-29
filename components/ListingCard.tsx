@@ -4,6 +4,8 @@ import Link from 'next/link';
 import type { Listing } from '@/lib/store';
 import { avatarLetter, rentPeriodLabel } from '@/lib/store';
 import { isFavourite, toggleFavourite } from '@/lib/favourites';
+import { motion } from 'motion/react';
+import { FAV_POP_SPRING } from '@/lib/motion';
 import Cover from './Cover';
 import { HeartIcon } from './icons';
 
@@ -24,16 +26,25 @@ export function FavButton({ listing, label = false }: { listing: Listing; label?
     return () => window.removeEventListener('favourites-changed', sync);
   }, [listing.id]);
   return (
-    <button
+    <motion.button
       type="button"
       className={`fav-btn${fav ? ' fav' : ''}`}
       aria-label={fav ? `取消收藏 ${listing.title}` : `收藏 ${listing.title}`}
       aria-pressed={fav}
       onClick={() => setFav(toggleFavourite(listing.id))}
+      whileTap={{ scale: 0.88 }}
     >
-      <HeartIcon size={18} filled={fav} />
+      <motion.span
+        key={String(fav)}
+        style={{ display: 'inline-flex' }}
+        initial={{ scale: 0.5 }}
+        animate={{ scale: 1 }}
+        transition={FAV_POP_SPRING}
+      >
+        <HeartIcon size={18} filled={fav} />
+      </motion.span>
       {label && (fav ? '已收藏' : '收藏')}
-    </button>
+    </motion.button>
   );
 }
 
