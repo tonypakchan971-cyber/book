@@ -12,6 +12,7 @@ import { pushToast } from '@/lib/toast';
 import NumberFlow from '@number-flow/react';
 import { loadMyListings, updateMyListing } from '@/lib/myListings';
 import PublishCheck from './PublishCheck';
+import BreathDot from './BreathDot';
 import { hasReported, saveReport, REPORT_REASONS } from '@/lib/reports';
 import Cover from '@/components/Cover';
 import ListingCard, { Avatar, FavButton } from '@/components/ListingCard';
@@ -20,6 +21,30 @@ import { ArrowLeftIcon, ShareIcon, FlagIcon } from '@/components/icons';
 import { photoSrcSet } from '@/lib/photo';
 
 const VIEWED_KEY = 'viewed-listings';
+
+// 相簿每張相自己管載入狀態：未載好嗰陣相位中央一粒呼吸光點；載好／載唔到都收起
+function GalleryPhoto({ src, alt, first }: { src: string; alt: string; first?: boolean }) {
+  const [loaded, setLoaded] = useState(false);
+  return (
+    <>
+      <img
+        src={src}
+        srcSet={photoSrcSet(src)}
+        sizes="(max-width: 720px) 100vw, 720px"
+        fetchPriority={first ? 'high' : undefined}
+        loading={first ? undefined : 'lazy'}
+        alt={alt}
+        onLoad={() => setLoaded(true)}
+        onError={() => setLoaded(true)}
+      />
+      {!loaded && (
+        <span className="photo-breath" aria-hidden="true">
+          <BreathDot />
+        </span>
+      )}
+    </>
+  );
+}
 
 function viewedThisSession(id: string): boolean {
   try {
@@ -369,7 +394,7 @@ export default function ListingDetailClient({ id, initial }: { id: string; initi
           <div className="gallery-track" ref={galleryRef} onScroll={onGalleryScroll} onPointerDown={onGalleryPointerDown} onPointerMove={onGalleryPointerMove}>
             {detail.photos.map((src, i) => (
               <button key={src} type="button" className="gallery-slide" onClick={() => { if (!dragRef.current.moved) setLightbox(true); }} aria-label={`放大睇第 ${i + 1} 張相`}>
-                <img src={src} srcSet={photoSrcSet(src)} sizes="(max-width: 720px) 100vw, 720px" fetchPriority={i === 0 ? 'high' : undefined} loading={i === 0 ? undefined : 'lazy'} alt={`${detail.title}（相 ${i + 1}）`} />
+                <GalleryPhoto src={src} alt={`${detail.title}（相 ${i + 1}）`} first={i === 0} />
               </button>
             ))}
           </div>

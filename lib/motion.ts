@@ -61,3 +61,7 @@ export const TOAST_LIFE_MS = 4000;
 export const TOAST_MAX = 3;
 // 拉到頂更新（pull-to-refresh）：拉夠呢個距離放手先更新
 export const PULL_ACTION_PX = 90;
+// 呼吸式載入：一粒光點一個呼吸循環幾耐（Mirror circle pulse：慢而靜）
+export const BREATHE_S = 1.6;
+// 書卡光縫：滑過亮起／滑走熄返嘅過渡（Luminous Card 嗰個 800ms）
+export const CARD_SEAM_S = 0.8;

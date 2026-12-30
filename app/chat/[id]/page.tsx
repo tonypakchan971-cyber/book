@@ -6,6 +6,7 @@ import { MEETUP_PLACES, rentPeriodLabel, overdueDays, meetupDayLabel, type Meetu
 import { markThreadRead, lastHumanMessageId } from '@/lib/chatState';
 import { ArrowLeftIcon } from '@/components/icons';
 import { Avatar } from '@/components/ListingCard';
+import BreathDot from '@/components/BreathDot';
 import { pushToast } from '@/lib/toast';
 import { AnimatePresence, motion, MotionConfig } from 'motion/react';
 import { MOTION_EASE, MSG_POP_SPRING, MSG_POP_RISE_PX, PROPOSAL_SWAP_S } from '@/lib/motion';
@@ -16,6 +17,8 @@ export default function ChatThread({ params }: { params: Promise<{ id: string }>
   const [meta, setMeta] = useState<Meta | null>(null);
   const [loading, setLoading] = useState(true);
   const [chatText, setChatText] = useState('');
+  // 傳送緊：等緊 sendMessage 回覆嗰陣，傳送掣變呼吸光點＋「傳送緊…」，兼防重複撳
+  const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
   const [typing, setTyping] = useState(false);
   const [typingLeaving, setTypingLeaving] = useState(false);
@@ -112,17 +115,22 @@ export default function ChatThread({ params }: { params: Promise<{ id: string }>
   }, [listingId]);
 
   const sendChat = async () => {
-    if (!thread || !chatText.trim()) return;
+    if (!thread || !chatText.trim() || sending) return;
     const text = chatText.trim();
     setChatText('');
-    const r = await call('sendMessage', { threadId: thread.id, text });
-    if (!r.ok) {
-      setError(r.error || '傳送唔到');
-      return;
+    setSending(true);
+    try {
+      const r = await call('sendMessage', { threadId: thread.id, text });
+      if (!r.ok) {
+        setError(r.error || '傳送唔到');
+        return;
+      }
+      pushToast('訊息已送出');
+      setThread(r.thread);
+      setTyping(true);
+    } finally {
+      setSending(false);
     }
-    pushToast('訊息已送出');
-    setThread(r.thread);
-    setTyping(true);
     if (autoReplyTimer.current) clearTimeout(autoReplyTimer.current);
     autoReplyTimer.current = setTimeout(async () => {
       await call('autoReply', { threadId: thread.id });
@@ -636,8 +644,15 @@ export default function ChatThread({ params }: { params: Promise<{ id: string }>
             if (e.key === 'Enter') sendChat();
           }}
         />
-        <button className="btn btn-primary" onClick={sendChat}>
-          傳送
+        <button className="btn btn-primary" onClick={sendChat} disabled={sending}>
+          {sending ? (
+            <>
+              <BreathDot />
+              傳送緊…
+            </>
+          ) : (
+            '傳送'
+          )}
         </button>
       </div>
     </div>

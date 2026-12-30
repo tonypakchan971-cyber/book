@@ -8,6 +8,7 @@ import { motion } from 'motion/react';
 import { FAV_POP_SPRING, FAV_BURST_COUNT, FAV_BURST_PX, FAV_BURST_S } from '@/lib/motion';
 import { photoSrcSet } from '@/lib/photo';
 import Cover from './Cover';
+import BreathDot from './BreathDot';
 import { HeartIcon } from './icons';
 
 export function Avatar({ name, size = 'sm' }: { name: string; size?: 'sm' | 'md' }) {
@@ -87,6 +88,8 @@ export function FavButton({ listing, label = false }: { listing: Listing; label?
 /** 畫廊卡：相行先、書名一行、價錢最搶眼；高矮由 ratio 輪換（首頁 masonry 用） */
 export default function ListingCard({ listing, showFav = true, ratio = 'wide' }: { listing: Listing; showFav?: boolean; ratio?: 'tall' | 'wide' | 'square' }) {
   const photo = (listing.photos || [])[0];
+  // 相片載入：未載好嗰陣相位中央一粒呼吸光點；載好／載唔到都收起
+  const [imgLoaded, setImgLoaded] = useState(false);
   const isRental = (listing.kind || '出售') === '租借';
   const isOut = listing.status === '已售出' || listing.status === '借出咗';
   const rentLabel = isRental && listing.rentPrice && listing.rentPeriod ? `HK$${listing.rentPrice}／${rentPeriodLabel(listing.rentPeriod)}` : null;
@@ -96,7 +99,12 @@ export default function ListingCard({ listing, showFav = true, ratio = 'wide' }:
       <Link href={`/listing/${listing.id}`} className={`card${isOut ? ' sold' : ''}`}>
         {photo ? (
           <span className={photoClass}>
-            <img src={photo} srcSet={photoSrcSet(photo)} sizes="(max-width: 720px) 50vw, 33vw" alt={listing.title} loading="lazy" draggable={false} />
+            <img src={photo} srcSet={photoSrcSet(photo)} sizes="(max-width: 720px) 50vw, 33vw" alt={listing.title} loading="lazy" draggable={false} onLoad={() => setImgLoaded(true)} onError={() => setImgLoaded(true)} />
+            {!imgLoaded && (
+              <span className="photo-breath" aria-hidden="true">
+                <BreathDot />
+              </span>
+            )}
             <span className="card-cat">{listing.category}</span>
           </span>
         ) : (

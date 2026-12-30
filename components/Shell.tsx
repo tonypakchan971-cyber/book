@@ -27,6 +27,19 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   const hideBottomNav = pathname === '/sell';
   const [navQ, setNavQ] = useState('');
   const [paletteLoaded, setPaletteLoaded] = useState(false);
+  // 主按鈕跟隨光暈（Halo Button）：document 級 pointermove，直接寫 --mx／--my 去撳緊嗰粒 .btn-primary 嘅 DOM，
+  // 唔經 React state，唔會每個 pointermove 都 re-render；listener 係 passive，唔會拖慢撳掣。
+  useEffect(() => {
+    const onMove = (e: PointerEvent) => {
+      const btn = (e.target as HTMLElement | null)?.closest?.('.btn-primary') as HTMLElement | null;
+      if (!btn) return;
+      const r = btn.getBoundingClientRect();
+      btn.style.setProperty('--mx', `${e.clientX - r.left}px`);
+      btn.style.setProperty('--my', `${e.clientY - r.top}px`);
+    };
+    document.addEventListener('pointermove', onMove, { passive: true });
+    return () => document.removeEventListener('pointermove', onMove);
+  }, []);
   // 第一次撳 ⌘K：先暖埋個 chunk，載好、mount 咗先至發 open event 叫 palette 開門
   // （唔可以用死 150ms：chunk 未載好嗰陣 event 會走失，要 poll 到 .cmdk 出現為止）
   useEffect(() => {
