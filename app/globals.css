@@ -106,6 +106,13 @@ input, select, textarea { font: inherit; }
 h1, h2, .logo, .cover-title, .detail-cover .cover-title { font-family: Georgia, "Times New Roman", "Noto Serif TC", serif; }
 /* h3（卡片標題、列表標題）轉 sans-serif：serif 只留俾 logo 同大標題，唔搶相嘅風頭 */
 h1 { font-size: var(--text-title); line-height: 1.3; margin: var(--space-3) 0 var(--space-1); text-wrap: balance; }
+/* 首頁 masthead（Inspora 畫廊風）：大 serif 標題 + 一行真數據 + 幼分隔線 */
+.masthead { margin: var(--space-3) 0 var(--space-2); padding-bottom: var(--space-2); border-bottom: 1px solid var(--line); }
+.home-title { font-size: 30px; margin: 0; }
+.masthead-count { margin: var(--space-1) 0 0; font-size: var(--text-small); color: var(--muted); }
+@media (min-width: 720px) { .home-title { font-size: 36px; } }
+/* 詳情頁書名：唔用 serif 大標，改做 sans 20px 粗體，靜啲，等 30px 價錢繼續係全版最搶眼 */
+.detail-title { font-family: inherit; font-size: 20px; font-weight: 700; line-height: 1.4; margin: var(--space-2) 0 0; }
 h2 { font-size: var(--text-subtitle); margin: var(--space-4) 0 var(--space-2); }
 h3 { font-size: var(--text-body); margin: 0; }
 .sub { color: var(--muted); margin: 0 0 var(--space-3); }
@@ -146,10 +153,13 @@ h3 { font-size: var(--text-body); margin: 0; }
 
 /* 搜尋同篩選 */
 .search-row { display: flex; gap: var(--space-2); margin: var(--space-2) 0; }
-.search-row input { flex: 1; min-width: 0; padding: calc(var(--space-2) + var(--space-1)) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); }
-.chips { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-2); padding: var(--space-1) 0 var(--space-2); }
-.chip { border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 999px; padding: var(--space-2) var(--space-3); font-size: var(--text-body); text-align: center; }
-.chip.active { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 700; }
+.search-row input { flex: 1; min-width: 0; padding: calc(var(--space-2) + var(--space-1)) var(--space-1); border: none; border-bottom: 2px solid var(--line); border-radius: 0; background: transparent; }
+.search-row input:focus { border-bottom-color: var(--accent); outline: none; }
+/* 分類列（Inspora tab 樣）：細字、方角、未選淺灰底灰字，選中墨底白字；紅色留返俾價錢同 CTA */
+.chips { display: flex; gap: 6px; padding: var(--space-1) 0 var(--space-2); overflow-x: auto; scrollbar-width: none; }
+.chips::-webkit-scrollbar { display: none; }
+.chip { border: 1px solid transparent; background: var(--skel); color: var(--muted); border-radius: 8px; padding: 5px 12px; font-size: 12.5px; text-align: center; flex: none; white-space: nowrap; }
+.chip.active { background: var(--ink); border-color: var(--ink); color: var(--bg); font-weight: 700; }
 .filters { display: grid; grid-template-columns: 1fr; gap: var(--space-2); margin-bottom: var(--space-2); }
 .filters select, .filters input { width: 100%; padding: var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); }
 .clear-filters { background: none; border: none; color: var(--accent-text); padding: var(--space-1) 0; font-size: var(--text-body); text-align: left; }
@@ -180,21 +190,25 @@ h3 { font-size: var(--text-body); margin: 0; }
 .card-wrap { position: relative; }
 .card-wrap .card { height: 100%; }
 
-/* 貨品卡：用陰影分層，唔用邊框 */
+/* 貨品卡：.grid 用喺詳情頁相關貨品；首頁 feed 用 .feed-masonry 畫廊 */
 .grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); margin-top: var(--space-2); }
 /* Motion grid 卡片 wrapper：layout 動畫用，撐滿格等卡片等高 */
 .grid > .card-motion { height: 100%; }
 .grid > .card-motion > .card-wrap { height: 100%; }
-.card { background: var(--surface); border: none; border-radius: var(--radius-md); overflow: hidden; text-align: left; padding: 0; display: flex; flex-direction: column; width: 100%; color: var(--ink); text-decoration: none; box-shadow: var(--shadow-card); transition: transform var(--motion-press) var(--motion-spring), box-shadow var(--motion-press) ease; }
-.card:hover { box-shadow: var(--shadow-float); }
+/* 首頁畫廊（Inspora 風）：CSS masonry，高低錯落；卡片 break-inside:avoid，唔會俾欄切開 */
+.feed-masonry { columns: 2; column-gap: 10px; margin-top: var(--space-2); }
+.feed-masonry > .card-motion { break-inside: avoid; margin-bottom: 10px; }
+@media (min-width: 720px) { .feed-masonry { columns: 3; } }
+/* 畫廊卡：去 chrome——無底、無陰影；相圓角 12px，本身就係內容；下面只留書名一行 + 價錢 */
+.card { background: transparent; border: none; border-radius: 0; overflow: visible; text-align: left; padding: 0; display: flex; flex-direction: column; width: 100%; color: var(--ink); text-decoration: none; transition: transform var(--motion-press) var(--motion-spring); }
 .card:active { transform: scale(.98); }
-/* 相行先：4:3 真相，封面佔卡面大半 */
-.card-photo { display: block; aspect-ratio: 4 / 3; overflow: hidden; position: relative; background: var(--skel); }
+/* 相行先：高矮輪換（3:4 / 4:3 / 1:1），唔統一裁 */
+.card-photo { display: block; aspect-ratio: 4 / 3; overflow: hidden; position: relative; background: var(--skel); border-radius: 12px; }
+.card-photo.ar-tall { aspect-ratio: 3 / 4; }
+.card-photo.ar-square { aspect-ratio: 1 / 1; }
 .card-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .card-cat { position: absolute; left: var(--space-2); bottom: var(--space-2); font-size: var(--text-small); background: rgba(0, 0, 0, .55); color: #fff; padding: var(--space-1) var(--space-2); border-radius: 999px; }
 .card-sold-badge { position: absolute; top: var(--space-2); left: var(--space-2); z-index: 2; }
-.card-seller { display: inline-flex; align-items: center; gap: var(--space-1); font-size: var(--text-small); color: var(--muted); min-width: 0; }
-.card-seller > span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cover { height: 110px; display: flex; flex-direction: column; justify-content: flex-end; padding: var(--space-2) calc(var(--space-2) + var(--space-1)); color: #fff; position: relative; overflow: hidden; }
 .cover-spine { position: absolute; left: 0; top: 0; bottom: 0; width: 6px; background: rgba(0, 0, 0, .25); }
 .cover-pages { position: absolute; right: 0; top: 0; bottom: 0; width: 5px; background: repeating-linear-gradient(90deg, rgba(255, 255, 255, .55) 0 1px, transparent 1px 4px); }
@@ -202,10 +216,9 @@ h3 { font-size: var(--text-body); margin: 0; }
 .cover .cat { font-size: var(--text-small); background: rgba(255, 255, 255, .22); padding: var(--space-1) var(--space-2); border-radius: 999px; align-self: flex-start; position: relative; z-index: 1; }
 .cover .cover-title { font-weight: 700; font-size: var(--text-body); line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; position: relative; z-index: 1; }
 .cover .cover-sub { font-size: var(--text-small); color: rgba(255, 255, 255, .85); position: relative; z-index: 1; }
-.card-body { padding: var(--space-2) calc(var(--space-2) + var(--space-1)) calc(var(--space-2) + var(--space-1)); flex: 1; display: flex; flex-direction: column; }
-.card-body h3 { font-size: var(--text-body); line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.card-meta { font-size: var(--text-small); color: var(--muted); margin: var(--space-1) 0; display: block; }
-.card-foot { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); margin-top: auto; padding-top: var(--space-1); }
+.card-body { padding: var(--space-2) 2px 0; flex: 1; display: flex; flex-direction: column; }
+.card-body h3 { font-size: var(--text-body); line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+.card-foot { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); margin-top: 2px; }
 .price { font-weight: 700; font-size: 22px; color: var(--accent); }
 .badge { display: inline-block; font-size: var(--text-small); padding: var(--space-1) var(--space-2); border-radius: 999px; background: var(--accent-soft); color: var(--accent-dark); }
 .badge.sold { background: #EFEDEA; color: var(--sold); }
@@ -253,7 +266,53 @@ h3 { font-size: var(--text-body); margin: 0; }
 .lightbox { position: fixed; inset: 0; z-index: 100; background: rgba(0, 0, 0, .92); display: flex; align-items: center; justify-content: center; cursor: zoom-out; }
 .lightbox img { max-width: 100%; max-height: 100%; object-fit: contain; }
 .lightbox-hint { position: absolute; bottom: var(--space-4); left: 50%; transform: translateX(-50%); color: rgba(255, 255, 255, .8); font-size: var(--text-small); }
-.detail-price { font-size: 30px; font-weight: 700; color: var(--accent); line-height: 1.2; margin-top: var(--space-3); }
+/* 詳情看板（BoardUI 風）：KPI 三格 + 密表 + 價錢長條 + 賣家 panel；字階 10.5–15px，靠數字同顏色分輕重 */
+.kpis { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 8px; margin-top: var(--space-3); }
+.kpi { background: var(--skel); border-radius: 10px; padding: 8px 10px; min-width: 0; }
+.kpi small { display: block; font-size: 10.5px; color: var(--muted); }
+.kpi b { display: block; font-size: 15px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kpi-price b { font-size: 30px; color: var(--accent); line-height: 1.2; }
+.kpi-suffix { font-size: 13px; color: var(--muted); font-weight: 400; }
+/* 資料密表：兩欄 definition grid，label 細字 muted */
+.info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 var(--space-3); margin-top: var(--space-2); }
+.info-cell { padding: 8px 2px; border-bottom: 1px solid var(--line); min-width: 0; }
+.info-cell .k { display: block; font-size: 10.5px; color: var(--muted); }
+.info-cell .v { display: block; font-size: 15px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+/* 價錢分佈長條：同科目其他貨 5 檔，呢件嗰檔品牌紅 */
+.price-bars { margin-top: var(--space-3); }
+.price-bars h3 { font-size: var(--text-small); color: var(--muted); margin: 0 0 var(--space-2); font-weight: 700; }
+.bars { display: flex; align-items: flex-end; gap: 6px; height: 64px; border-bottom: 1px solid var(--line); }
+.bar { flex: 1; background: var(--skel); border: none; border-radius: 4px 4px 0 0; min-height: 4px; padding: 0; cursor: pointer; transition: height .6s cubic-bezier(.3,1.2,.4,1); }
+.bar:active { transform: none; }
+.bar.hot { background: var(--accent); }
+.bar-labels { display: flex; gap: 6px; margin-top: var(--space-1); }
+.bar-labels span { flex: 1; font-size: 10.5px; color: var(--muted); text-align: center; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bar-note { font-size: var(--text-small); color: var(--muted); margin: var(--space-1) 0 0; }
+/* 賣家看板 panel：頭像 + 名 + badge，另起一行 3 個 mini stat */
+.detail-seller { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: var(--space-3); margin-top: var(--space-3); box-shadow: var(--shadow-card); }
+.detail-seller-head { display: flex; align-items: center; gap: var(--space-2); }
+.detail-seller-head .who { flex: 1; min-width: 0; }
+.detail-seller-head .who b { display: block; font-size: var(--text-body); }
+.seller-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: var(--space-2); }
+.seller-stat { background: var(--skel); border-radius: 10px; padding: 8px 10px; min-width: 0; }
+.seller-stat small { display: block; font-size: 10.5px; color: var(--muted); }
+.seller-stat b { display: block; font-size: 15px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.seller-others-link { display: block; font-size: var(--text-small); margin-top: var(--space-2); }
+/* 詳情入頁導覽（BoardUI 側欄風）：桌面 86px 深色欄 sticky；手機橫向 tab row */
+.detail-rail { display: none; }
+.detail-tabs { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: var(--space-2) 0; margin-top: var(--space-2); position: sticky; top: 0; background: var(--bg); z-index: 20; }
+.detail-tabs::-webkit-scrollbar { display: none; }
+.detail-tabs a { flex: none; font-size: 12.5px; padding: 5px 12px; border-radius: 8px; background: var(--skel); color: var(--muted); text-decoration: none; white-space: nowrap; }
+.detail-layout [id] { scroll-margin-top: 56px; }
+@media (min-width: 720px) {
+  .detail-tabs { display: none; }
+  .detail-layout { display: grid; grid-template-columns: 86px 1fr; gap: var(--space-3); align-items: start; margin-top: var(--space-2); }
+  .detail-rail { display: flex; flex-direction: column; gap: 4px; position: sticky; top: 72px; background: #171a21; border-radius: 16px; padding: 14px 12px; }
+  .detail-rail .rail-title { color: #fff; font-size: 13px; font-weight: 700; margin-bottom: 10px; padding: 0 8px; }
+  .detail-rail a { color: #c9cdd6; text-decoration: none; font-size: 13px; padding: 5px 8px; border-radius: 7px; }
+  .detail-rail a:hover, .detail-rail a:focus-visible { background: rgba(255,255,255,.12); color: #fff; }
+  .detail-layout .gallery { margin-left: 0; margin-right: 0; border-radius: var(--radius-lg); }
+}
 .desc-text { margin-top: var(--space-2); line-height: 1.7; }
 .seller-others-link { display: block; font-size: var(--text-small); margin-top: 2px; }
 .detail-cover .cat { font-size: var(--text-small); background: rgba(255, 255, 255, .22); padding: var(--space-1) var(--space-2); border-radius: 999px; align-self: flex-start; position: relative; z-index: 1; }
@@ -261,16 +320,6 @@ h3 { font-size: var(--text-body); margin: 0; }
 .detail-cover .cover-sub { font-size: var(--text-body); color: rgba(255, 255, 255, .9); position: relative; z-index: 1; }
 .detail-cover .cover-motif { font-size: 110px; }
 .detail-cover .cover-spine { width: 8px; }
-.detail-seller { display: flex; align-items: center; gap: var(--space-2); background: var(--surface); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); margin-top: var(--space-2); box-shadow: var(--shadow-card); }
-.detail-seller .who { flex: 1; min-width: 0; }
-.detail-seller .who b { display: block; font-size: var(--text-body); }
-.detail-seller .who span { font-size: var(--text-small); color: var(--muted); }
-/* 資料表：唔用外框，用分隔線分層 */
-.info { margin-top: var(--space-2); }
-.info-row { display: flex; justify-content: space-between; gap: var(--space-2); padding: calc(var(--space-2) + 3px) 2px; border-bottom: 1px solid var(--line); font-size: var(--text-body); }
-.info-row:last-child { border-bottom: none; }
-.info-row .k { color: var(--muted); flex: none; }
-.info-row .v { text-align: right; }
 .action-bar { position: sticky; bottom: 72px; margin-top: var(--space-3); }
 .back { background: none; border: none; color: var(--accent-text); padding: var(--space-2) 0; font-size: var(--text-body); display: inline-flex; align-items: center; gap: var(--space-1); text-decoration: none; }
 

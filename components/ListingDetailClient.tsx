@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import type { Listing } from '@/lib/store';
@@ -13,7 +13,7 @@ import PublishCheck from './PublishCheck';
 import { hasReported, saveReport, REPORT_REASONS } from '@/lib/reports';
 import Cover from '@/components/Cover';
 import ListingCard, { Avatar, FavButton } from '@/components/ListingCard';
-import { EyeIcon, ClockIcon, ArrowLeftIcon, ShareIcon, FlagIcon } from '@/components/icons';
+import { ArrowLeftIcon, ShareIcon, FlagIcon } from '@/components/icons';
 
 const VIEWED_KEY = 'viewed-listings';
 
@@ -47,6 +47,8 @@ export default function ListingDetailClient({ id }: { id: string }) {
   const [error, setError] = useState('');
   const [others, setOthers] = useState<Listing[]>([]);
   const [similar, setSimilar] = useState<Listing[]>([]);
+  const [pricePeers, setPricePeers] = useState<Listing[]>([]);
+  const [selectedBucket, setSelectedBucket] = useState<number | null>(null);
   const [showReport, setShowReport] = useState(false);
   const [reportReason, setReportReason] = useState(REPORT_REASONS[0]);
   const [reported, setReported] = useState(false);
@@ -167,7 +169,35 @@ export default function ListingDetailClient({ id }: { id: string }) {
       setOthers(merged.filter((l) => l.seller === detail.seller && l.id !== detail.id && l.status === '有貨').slice(0, 4));
       setSimilar(merged.filter((l) => l.subject === detail.subject && l.id !== detail.id && l.status === '有貨').slice(0, 4));
     });
+    // 價錢分佈：同科目其他貨嘅價錢（上限 50 件），用嚟畫長條圖
+    call('listListings', { q: '', category: '', subject: detail.subject, grade: '', district: '', limit: 50 }).then((r) => {
+      if (!r.ok) return;
+      setPricePeers((r.listings as Listing[]) || []);
+    });
   }, [detail]);
+
+  // 同科目價錢分 5 檔：價錢太少（得一個價）就唔畫，唔造假數
+  const priceBars = useMemo(() => {
+    if (!detail) return null;
+    const prices = [detail.price, ...pricePeers.filter((p) => p.id !== detail.id).map((p) => p.price)].filter(
+      (n) => typeof n === 'number' && n > 0
+    );
+    const unique = [...new Set(prices)];
+    if (unique.length < 2) return null;
+    const min = Math.min(...prices);
+    const max = Math.max(...prices);
+    if (min === max) return null;
+    const step = (max - min) / 5;
+    const buckets = Array.from({ length: 5 }, (_, i) => {
+      const loRaw = min + step * i;
+      const hiRaw = i === 4 ? max : min + step * (i + 1);
+      const count = prices.filter((p) => (i === 4 ? p >= loRaw && p <= hiRaw : p >= loRaw && p < hiRaw)).length;
+      const hot = i === 4 ? detail.price >= loRaw && detail.price <= hiRaw : detail.price >= loRaw && detail.price < hiRaw;
+      return { lo: Math.round(loRaw), hi: Math.round(hiRaw), count, hot };
+    }).filter((b) => b.count > 0);
+    if (buckets.length < 2) return null;
+    return { buckets, maxCount: Math.max(...buckets.map((b) => b.count)), total: prices.length };
+  }, [detail, pricePeers]);
 
   const openChat = async () => {
     const r = await call('getThread', { listingId: id });
@@ -243,8 +273,17 @@ export default function ListingDetailClient({ id }: { id: string }) {
           {error}
         </div>
       )}
+      <div className="detail-layout">
+        <nav className="detail-rail" aria-label="本頁導覽">
+          <span className="rail-title">呢本書</span>
+          <a href="#detail-top">書本</a>
+          <a href="#detail-info">資料</a>
+          <a href="#detail-seller">賣家</a>
+          <a href="#detail-more">其他</a>
+        </nav>
+        <div className="detail-main">
       {detail.photos && detail.photos.length > 0 ? (
-        <motion.div className="gallery" aria-label="貨品相片" animate={galleryControls}>
+        <motion.div className="gallery" id="detail-top" aria-label="貨品相片" animate={galleryControls}>
           <div className="gallery-track" ref={galleryRef} onScroll={onGalleryScroll} onPointerDown={onGalleryPointerDown} onPointerMove={onGalleryPointerMove}>
             {detail.photos.map((src, i) => (
               <button key={src} type="button" className="gallery-slide" onClick={() => { if (!dragRef.current.moved) setLightbox(true); }} aria-label={`放大睇第 ${i + 1} 張相`}>
@@ -282,7 +321,9 @@ export default function ListingDetailClient({ id }: { id: string }) {
           </AnimatePresence>
         </motion.div>
       ) : (
-        <Cover listing={detail} big />
+        <div id="detail-top">
+          <Cover listing={detail} big />
+        </div>
       )}
       <AnimatePresence>
         {lightbox && detail.photos && detail.photos.length > 0 && (
@@ -309,74 +350,138 @@ export default function ListingDetailClient({ id }: { id: string }) {
           </motion.div>
         )}
       </AnimatePresence>
-      <div className="detail-price">
-        {(detail.kind || '出售') === '租借' && detail.rentPrice && detail.rentPeriod ? (
-          <>
-            <NumberFlow value={detail.rentPrice} prefix="HK$" format={{ useGrouping: false }} />／{rentPeriodLabel(detail.rentPeriod)}
-          </>
-        ) : (
-          <NumberFlow value={detail.price} prefix="HK$" format={{ useGrouping: false }} />
-        )}
+      <div className="detail-tabs" role="navigation" aria-label="本頁導覽">
+        <a href="#detail-top">書本</a>
+        <a href="#detail-info">資料</a>
+        <a href="#detail-seller">賣家</a>
+        <a href="#detail-more">其他</a>
       </div>
-      <h1>{detail.title}</h1>
+      <div className="kpis">
+        <div className="kpi kpi-price">
+          <small>{(detail.kind || '出售') === '租借' ? '租金' : '價錢'}</small>
+          <b>
+            {(detail.kind || '出售') === '租借' && detail.rentPrice && detail.rentPeriod ? (
+              <>
+                <NumberFlow value={detail.rentPrice} prefix="HK$" format={{ useGrouping: false }} />
+                <span className="kpi-suffix">／{rentPeriodLabel(detail.rentPeriod)}</span>
+              </>
+            ) : (
+              <NumberFlow value={detail.price} prefix="HK$" format={{ useGrouping: false }} />
+            )}
+          </b>
+        </div>
+        <div className="kpi">
+          <small>瀏覽</small>
+          <b>
+            <NumberFlow value={detail.views} format={{ useGrouping: false }} /> 次
+          </b>
+        </div>
+        <div className="kpi">
+          <small>狀態</small>
+          <b>{(detail.kind || '出售') === '租借' ? '租借' : detail.status}</b>
+        </div>
+      </div>
+      <h1 className="detail-title">{detail.title}</h1>
       <p className="sub">
         {detail.category} · {detail.subject} · {detail.grade}
       </p>
-      <div className="detail-seller">
-        <Avatar name={detail.seller} size="md" />
-        <div className="who">
-          <b>{detail.seller}</b>
-          <span>
-            <ClockIcon size={13} /> {timeAgo(detail.createdAt)} 上架 · <EyeIcon size={13} /> <NumberFlow value={detail.views} format={{ useGrouping: false }} /> 次瀏覽
-          </span>
-          <Link className="seller-others-link" href={`/?seller=${encodeURIComponent(detail.seller)}`}>
-            睇{detail.seller}嘅其他貨
-          </Link>
+      <div className="detail-seller" id="detail-seller">
+        <div className="detail-seller-head">
+          <Avatar name={detail.seller} size="md" />
+          <div className="who">
+            <b>{detail.seller}</b>
+          </div>
+          {detail.status === '已售出' ? (
+            <span className="badge sold">已售出</span>
+          ) : detail.status === '借出咗' ? (
+            <span className="badge sold">借出咗</span>
+          ) : (detail.kind || '出售') === '租借' ? (
+            <span className="badge rent">租借</span>
+          ) : (
+            <span className="badge">有貨</span>
+          )}
         </div>
-        {detail.status === '已售出' ? (
-          <span className="badge sold">已售出</span>
-        ) : detail.status === '借出咗' ? (
-          <span className="badge sold">借出咗</span>
-        ) : (detail.kind || '出售') === '租借' ? (
-          <span className="badge rent">租借</span>
-        ) : (
-          <span className="badge">有貨</span>
-        )}
+        <div className="seller-stats">
+          <div className="seller-stat">
+            <small>瀏覽</small>
+            <b>
+              <NumberFlow value={detail.views} format={{ useGrouping: false }} /> 次
+            </b>
+          </div>
+          <div className="seller-stat">
+            <small>上架</small>
+            <b>{timeAgo(detail.createdAt)}</b>
+          </div>
+          <div className="seller-stat">
+            <small>其他貨品</small>
+            <b>{others.length} 件</b>
+          </div>
+        </div>
+        <Link className="seller-others-link" href={`/?seller=${encodeURIComponent(detail.seller)}`}>
+          睇{detail.seller}嘅其他貨
+        </Link>
       </div>
-      <div className="info">
+      <div className="info-grid" id="detail-info">
         {(detail.kind || '出售') === '租借' && detail.rentPeriod && (
           <>
-            <div className="info-row">
+            <div className="info-cell">
               <span className="k">租期</span>
               <span className="v">{rentPeriodLabel(detail.rentPeriod)}</span>
             </div>
-            <div className="info-row">
+            <div className="info-cell">
               <span className="k">租金</span>
               <span className="v">HK${detail.rentPrice}／{rentPeriodLabel(detail.rentPeriod)}</span>
             </div>
-            <div className="info-row">
+            <div className="info-cell">
               <span className="k">按金</span>
               <span className="v">{detail.deposit ? `HK$${detail.deposit}` : '唔收按金'}</span>
             </div>
-            <div className="info-row">
+            <div className="info-cell">
               <span className="k">書價</span>
               <span className="v">HK${detail.price}</span>
             </div>
           </>
         )}
-        <div className="info-row">
+        <div className="info-cell">
           <span className="k">新舊程度</span>
           <span className="v">{detail.condition}</span>
         </div>
-        <div className="info-row">
+        <div className="info-cell">
           <span className="k">地區</span>
           <span className="v">{detail.district}</span>
         </div>
-        <div className="info-row">
+        <div className="info-cell">
           <span className="k">年份</span>
           <span className="v">{detail.year}</span>
         </div>
       </div>
+      {priceBars && (
+        <div className="price-bars">
+          <h3>同科目價錢分佈（HK$）</h3>
+          <div className="bars">
+            {priceBars.buckets.map((b, i) => (
+              <button
+                key={i}
+                type="button"
+                className={`bar${b.hot ? ' hot' : ''}`}
+                style={{ height: `${Math.max(6, Math.round((b.count / priceBars.maxCount) * 100))}%` }}
+                onClick={() => setSelectedBucket(i)}
+                aria-label={`HK$${b.lo} 至 HK$${b.hi}：${b.count} 件${b.hot ? '，呢本書喺呢檔' : ''}`}
+              />
+            ))}
+          </div>
+          <div className="bar-labels" aria-hidden="true">
+            {priceBars.buckets.map((b, i) => (
+              <span key={i}>${b.lo}–{b.hi}</span>
+            ))}
+          </div>
+          <p className="bar-note">
+            {selectedBucket !== null && priceBars.buckets[selectedBucket]
+              ? `HK$${priceBars.buckets[selectedBucket].lo}–${priceBars.buckets[selectedBucket].hi}：${priceBars.buckets[selectedBucket].count} 件`
+              : `共 ${priceBars.total} 件同科目貨 · 紅色嗰條就係呢本書`}
+          </p>
+        </div>
+      )}
       {(detail.kind || '出售') === '租借' && (
         <p className="hint">書爛咗或者唔見咗，喺按金入面扣；逾期唔還，扣晒成筆按金。租金同按金面交畀現金。</p>
       )}
@@ -432,6 +537,7 @@ export default function ListingDetailClient({ id }: { id: string }) {
           </button>
         </div>
       )}
+      <div id="detail-more">
       {others.length > 0 && (
         <section className="section" aria-label="賣家其他貨品">
           <div className="section-head">
@@ -456,6 +562,9 @@ export default function ListingDetailClient({ id }: { id: string }) {
           </div>
         </section>
       )}
+      </div>
+        </div>
+      </div>
     </motion.div>
     </MotionConfig>
   );

@@ -7,7 +7,7 @@ import { call, type Meta } from '@/lib/api';
 import { loadMyListings, mergeListings, filterLocal } from '@/lib/myListings';
 import { AnimatePresence, motion, MotionConfig } from 'motion/react';
 import NumberFlow from '@number-flow/react';
-import { MOTION_EASE, MOTION_MSG_S, MOTION_SHEET_S, SHEET_SPRING_STRONG, CARD_ENTER_RISE_PX, CARD_ENTER_S, cardEnterDelay } from '@/lib/motion';
+import { MOTION_EASE, MOTION_MSG_S, SHEET_SPRING_STRONG, CARD_ENTER_RISE_PX, CARD_ENTER_S, cardEnterDelay } from '@/lib/motion';
 import ListingCard from '@/components/ListingCard';
 
 type Sort = 'newest' | 'price-asc' | 'price-desc';
@@ -191,7 +191,10 @@ function HomeContent() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <h1>二手教科書</h1>
+      <div className="masthead">
+        <h1 className="home-title">二手教科書</h1>
+        {total > 0 && <p className="masthead-count">全港中學生嘅二手書市集 · 而家有 {total} 件貨</p>}
+      </div>
 
       {upcoming.length > 0 && (
         <div className="reminders" aria-label="面交提醒">
@@ -266,21 +269,19 @@ function HomeContent() {
           </div>
         ) : (
           <>
-            <div className="grid">
+            <div className="feed-masonry">
               {listings.map((l, i) => (
                 <motion.div
                   key={l.id}
-                  layout="position"
                   initial={{ opacity: 0, y: CARD_ENTER_RISE_PX }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{
-                    layout: { duration: MOTION_SHEET_S, ease: MOTION_EASE },
                     opacity: { duration: CARD_ENTER_S, ease: MOTION_EASE, delay: cardEnterDelay(i) },
                     y: { duration: CARD_ENTER_S, ease: MOTION_EASE, delay: cardEnterDelay(i) },
                   }}
                   className="card-motion"
                 >
-                  <ListingCard listing={l} />
+                  <ListingCard listing={l} ratio={(['tall', 'wide', 'square'] as const)[i % 3]} />
                 </motion.div>
               ))}
             </div>

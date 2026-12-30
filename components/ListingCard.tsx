@@ -48,17 +48,18 @@ export function FavButton({ listing, label = false }: { listing: Listing; label?
   );
 }
 
-/** 單一卡片款行全站：相行先、書名一次、價錢最搶眼、meta 一行、賣家淨係頭像加名 */
-export default function ListingCard({ listing, showFav = true }: { listing: Listing; showFav?: boolean }) {
+/** 畫廊卡：相行先、書名一行、價錢最搶眼；高矮由 ratio 輪換（首頁 masonry 用） */
+export default function ListingCard({ listing, showFav = true, ratio = 'wide' }: { listing: Listing; showFav?: boolean; ratio?: 'tall' | 'wide' | 'square' }) {
   const photo = (listing.photos || [])[0];
   const isRental = (listing.kind || '出售') === '租借';
   const isOut = listing.status === '已售出' || listing.status === '借出咗';
   const rentLabel = isRental && listing.rentPrice && listing.rentPeriod ? `HK$${listing.rentPrice}／${rentPeriodLabel(listing.rentPeriod)}` : null;
+  const photoClass = `card-photo${ratio === 'tall' ? ' ar-tall' : ratio === 'square' ? ' ar-square' : ''}`;
   return (
     <div className="card-wrap">
       <Link href={`/listing/${listing.id}`} className={`card${isOut ? ' sold' : ''}`}>
         {photo ? (
-          <span className="card-photo">
+          <span className={photoClass}>
             <img src={photo} alt={listing.title} loading="lazy" />
             <span className="card-cat">{listing.category}</span>
           </span>
@@ -67,13 +68,8 @@ export default function ListingCard({ listing, showFav = true }: { listing: List
         )}
         <span className="card-body">
           <h3>{listing.title}</h3>
-          <span className="card-meta">{listing.subject} · {listing.grade}</span>
           <span className="card-foot">
             <span className="price">{rentLabel || `HK$${listing.price}`}</span>
-            <span className="card-seller">
-              <Avatar name={listing.seller} />
-              <span>{listing.seller}</span>
-            </span>
           </span>
         </span>
       </Link>
