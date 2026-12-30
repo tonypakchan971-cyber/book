@@ -6,6 +6,7 @@ import { avatarLetter, rentPeriodLabel } from '@/lib/store';
 import { isFavourite, toggleFavourite } from '@/lib/favourites';
 import { motion } from 'motion/react';
 import { FAV_POP_SPRING, FAV_BURST_COUNT, FAV_BURST_PX, FAV_BURST_S } from '@/lib/motion';
+import { photoSrcSet } from '@/lib/photo';
 import Cover from './Cover';
 import { HeartIcon } from './icons';
 
@@ -95,7 +96,7 @@ export default function ListingCard({ listing, showFav = true, ratio = 'wide' }:
       <Link href={`/listing/${listing.id}`} className={`card${isOut ? ' sold' : ''}`}>
         {photo ? (
           <span className={photoClass}>
-            <img src={photo} alt={listing.title} loading="lazy" draggable={false} />
+            <img src={photo} srcSet={photoSrcSet(photo)} sizes="(max-width: 720px) 50vw, 33vw" alt={listing.title} loading="lazy" draggable={false} />
             <span className="card-cat">{listing.category}</span>
           </span>
         ) : (

@@ -1,12 +1,16 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { HomeIcon, SearchIcon, PlusIcon, ChatIcon, UserIcon, BookIcon } from './icons';
 
 import ThemeToggle from './ThemeToggle';
-import CommandPalette from './CommandPalette';
 import ToastStack from './ToastStack';
+import { OPEN_COMMAND_PALETTE_EVENT } from '@/lib/commandPalette';
+
+// ⌘K palette（cmdk）唔好一開頁就載：第一次撳 Cmd/Ctrl+K 先至動態載入
+const CommandPalette = dynamic(() => import('./CommandPalette'), { ssr: false });
 
 const NAV = [
   { href: '/', label: '主頁', Icon: HomeIcon, isActive: (p: string) => p === '/' },
@@ -22,6 +26,29 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   // 放貨流程（/sell，包埋 ?edit= 編輯模式）唔要底部導航：用家專心填表，掣列貼實畫面底部；其他頁面照舊
   const hideBottomNav = pathname === '/sell';
   const [navQ, setNavQ] = useState('');
+  const [paletteLoaded, setPaletteLoaded] = useState(false);
+  // 第一次撳 ⌘K：先暖埋個 chunk，載好、mount 咗先至發 open event 叫 palette 開門
+  // （唔可以用死 150ms：chunk 未載好嗰陣 event 會走失，要 poll 到 .cmdk 出現為止）
+  useEffect(() => {
+    if (paletteLoaded) return;
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        void import('./CommandPalette');
+        setPaletteLoaded(true);
+        const t0 = Date.now();
+        const timer = window.setInterval(() => {
+          if (document.querySelector('.cmdk') || Date.now() - t0 > 3000) {
+            window.clearInterval(timer);
+            return;
+          }
+          window.dispatchEvent(new Event(OPEN_COMMAND_PALETTE_EVENT));
+        }, 100);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [paletteLoaded]);
   const submitNavSearch = (e: React.FormEvent) => {
     e.preventDefault();
     const q = navQ.trim();
@@ -40,7 +67,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
           <nav className="topnav-menu" aria-label="主選單">
             <Link href="/" className={pathname === '/' ? 'active' : ''}>主頁</Link>
             <Link href="/chats" className={pathname === '/chats' || pathname.startsWith('/chat/') ? 'active' : ''}>傾偈</Link>
-            <Link href="/mine" className={pathname === '/mine' ? 'active' : ''}>我的貨</Link>
+            <Link href="/mine" prefetch={false} className={pathname === '/mine' ? 'active' : ''}>我的貨</Link>
           </nav>
           <form className="topnav-search" role="search" onSubmit={submitNavSearch}>
             <input
@@ -60,13 +87,13 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       </header>
 
       <main id="main" className="wrap view">{children}</main>
-      <CommandPalette />
+      {paletteLoaded && <CommandPalette />}
       <ToastStack />
 
       {!hideBottomNav && (
         <nav className="bottomnav" aria-label="底部選單">
           {NAV.map(({ href, label, Icon, isActive }) => (
-            <Link key={label} href={href} className={isActive(pathname) ? 'active' : ''}>
+            <Link key={label} href={href} prefetch={href === '/mine' ? false : undefined} className={isActive(pathname) ? 'active' : ''}>
               <Icon size={22} />
               <span>{label}</span>
             </Link>

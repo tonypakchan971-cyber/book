@@ -9,6 +9,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="zh-Hant-HK">
       <head>
         {/* 深色模式：喺 paint 之前就定好 data-theme，唔好閃一下淺色先轉深色；邏輯同 lib/theme.ts 一致 */}
+        <link rel="preconnect" href="https://images.unsplash.com" />
+        <link rel="preconnect" href="https://images.pexels.com" />
         <script
           dangerouslySetInnerHTML={{
             __html: `(function(){try{var t=localStorage.getItem('theme');if(t!=='dark'&&t!=='light'){t=window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.dataset.theme=t;}catch(e){}})();`,

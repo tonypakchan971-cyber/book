@@ -22,5 +22,12 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 
 export default async function ListingDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  return <ListingDetailClient id={id} />;
+  const st = getState();
+  const listing = st.listings.find((x) => x.id === id) || null;
+  return (
+    <>
+      {listing?.photos?.[0] ? <link rel="preload" as="image" href={listing.photos[0]} /> : null}
+      <ListingDetailClient id={id} initial={listing} />
+    </>
+  );
 }

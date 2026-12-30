@@ -11,9 +11,6 @@ export const CARD_ENTER_RISE_PX = 20;
 export const CARD_STAGGER_S = 0.05;
 export const CARD_ENTER_S = 0.35;
 export const cardEnterDelay = (i: number) => Math.min(i, 5) * CARD_STAGGER_S;
-// 詳情頁入場：成版一齊淡入 + 輕微上移，一次過，唔逐件排隊
-export const DETAIL_ENTER_RISE_PX = 16;
-export const DETAIL_ENTER_S = 0.35;
 // 相簿轉相：撳箭咀嗰陣新相由側邊滑入（overlay 蓋住 track，轉完即刻對齊 scroll）
 export const GALLERY_SLIDE_PX = 60;
 export const GALLERY_SLIDE_S = 0.28;

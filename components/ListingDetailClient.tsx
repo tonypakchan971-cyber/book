@@ -6,7 +6,7 @@ import type { Listing } from '@/lib/store';
 import { timeAgo, rentPeriodLabel } from '@/lib/store';
 import { call } from '@/lib/api';
 import { motion, MotionConfig, AnimatePresence, useAnimationControls } from 'motion/react';
-import { MOTION_EASE, DETAIL_ENTER_RISE_PX, DETAIL_ENTER_S, GALLERY_SLIDE_PX, GALLERY_SLIDE_S, GALLERY_SETTLE_S, LIGHTBOX_SPRING, FLIP_S } from '@/lib/motion';
+import { MOTION_EASE, GALLERY_SLIDE_PX, GALLERY_SLIDE_S, GALLERY_SETTLE_S, LIGHTBOX_SPRING, FLIP_S } from '@/lib/motion';
 import { captureSharedPhoto, takeSharedPhoto, reducedMotion, type SharedPhotoRect } from '@/lib/sharedPhoto';
 import { pushToast } from '@/lib/toast';
 import NumberFlow from '@number-flow/react';
@@ -16,6 +16,8 @@ import { hasReported, saveReport, REPORT_REASONS } from '@/lib/reports';
 import Cover from '@/components/Cover';
 import ListingCard, { Avatar, FavButton } from '@/components/ListingCard';
 import { ArrowLeftIcon, ShareIcon, FlagIcon } from '@/components/icons';
+
+import { photoSrcSet } from '@/lib/photo';
 
 const VIEWED_KEY = 'viewed-listings';
 
@@ -39,10 +41,10 @@ function markViewedThisSession(id: string) {
   }
 }
 
-export default function ListingDetailClient({ id }: { id: string }) {
+export default function ListingDetailClient({ id, initial }: { id: string; initial?: import('@/lib/store').Listing | null }) {
   const router = useRouter();
-  const [detail, setDetail] = useState<Listing | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [detail, setDetail] = useState<Listing | null>(initial || null);
+  const [loading, setLoading] = useState(!initial);
   const [notFound, setNotFound] = useState(false);
   const [notice, setNotice] = useState('');
   const [isFresh, setIsFresh] = useState(false);
@@ -56,6 +58,18 @@ export default function ListingDetailClient({ id }: { id: string }) {
   const [reported, setReported] = useState(false);
   // 數字滾入：內容 mount 嗰陣先出 0，下一幀先 set 真數，等 NumberFlow 逐位滾上去
   const [rolled, setRolled] = useState(false);
+  useEffect(() => {
+    setRolled(false);
+    setGIndex(0);
+  }, [id]);
+  // 換咗 id（詳情頁之間直接跳）：render 嗰陣即刻換做新 initial，唔好閃舊貨先
+  const [prevId, setPrevId] = useState(id);
+  if (prevId !== id) {
+    setPrevId(id);
+    setDetail(initial || null);
+    setLoading(!initial);
+    setNotFound(false);
+  }
   useEffect(() => {
     setRolled(false);
   }, [id]);
@@ -136,11 +150,20 @@ export default function ListingDetailClient({ id }: { id: string }) {
     setReported(hasReported(id));
   }, [id]);
 
+  // Server 已經畀咗 initial：即刻出內容，唔等 API。瀏覽次數照舊喺背景計一次（唔阻畫面）。
+  // Server 搵唔到（例如 cold start 之後自己放嘅貨）：先至用舊路，client 攞 localStorage。
   useEffect(() => {
+    if (initial) {
+      const already = viewedThisSession(id);
+      if (!already) markViewedThisSession(id);
+      call('getListing', { id, count: !already }).then((r) => {
+        if (r.ok && r.listing) setDetail(r.listing);
+      });
+      return;
+    }
     let cancelled = false;
     (async () => {
       setLoading(true);
-      // 瀏覽次數：同一個 browser session 每件貨淨係計一次
       const already = viewedThisSession(id);
       const r = await call('getListing', { id, count: !already });
       if (cancelled) return;
@@ -148,7 +171,6 @@ export default function ListingDetailClient({ id }: { id: string }) {
         setDetail(r.listing);
         if (!already) markViewedThisSession(id);
       } else {
-        // Server 冇呢件貨（例如 cold start 之後自己放嘅貨）：睇下 localStorage 有冇
         const mine = loadMyListings().find((l) => l.id === id);
         if (mine) {
           const bumped = already ? mine : { ...mine, views: (mine.views || 0) + 1 };
@@ -166,7 +188,7 @@ export default function ListingDetailClient({ id }: { id: string }) {
     return () => {
       cancelled = true;
     };
-  }, [id]);
+  }, [id, initial]);
 
   // 詳情載好：數字由 0 滾入；有 FLIP rect 嗰陣畫 clone 由卡片位放大去大圖位
   useEffect(() => {
@@ -193,22 +215,28 @@ export default function ListingDetailClient({ id }: { id: string }) {
     };
   }, [detail]);
 
-  // 賣家其他貨品＋相似貨品
+  // 賣家其他貨品＋相似貨品＋價錢分佈：得 1 次 list call，等主內容 paint 咗先至做，唔阻第一屏
   useEffect(() => {
     if (!detail) return;
-    call('listListings', { q: '', category: '', subject: '', grade: '', district: '' }).then((r) => {
-      if (!r.ok) return;
-      const all = r.listings as Listing[];
-      const mine = loadMyListings();
-      const merged = [...mine, ...all.filter((l) => !mine.some((m) => m.id === l.id))];
-      setOthers(merged.filter((l) => l.seller === detail.seller && l.id !== detail.id && l.status === '有貨').slice(0, 4));
-      setSimilar(merged.filter((l) => l.subject === detail.subject && l.id !== detail.id && l.status === '有貨').slice(0, 4));
-    });
-    // 價錢分佈：同科目其他貨嘅價錢（上限 50 件），用嚟畫長條圖
-    call('listListings', { q: '', category: '', subject: detail.subject, grade: '', district: '', limit: 50 }).then((r) => {
-      if (!r.ok) return;
-      setPricePeers((r.listings as Listing[]) || []);
-    });
+    const run = () => {
+      call('listListings', { q: '', category: '', subject: '', grade: '', district: '', limit: 50 }).then((r) => {
+        if (!r.ok) return;
+        const all = r.listings as Listing[];
+        const mine = loadMyListings();
+        const merged = [...mine, ...all.filter((l) => !mine.some((m) => m.id === l.id))];
+        setOthers(merged.filter((l) => l.seller === detail.seller && l.id !== detail.id && l.status === '有貨').slice(0, 4));
+        setSimilar(merged.filter((l) => l.subject === detail.subject && l.id !== detail.id && l.status === '有貨').slice(0, 4));
+        setPricePeers(all.filter((l) => l.subject === detail.subject));
+      });
+    };
+    const ric = (window as unknown as { requestIdleCallback?: (cb: () => void) => number; cancelIdleCallback?: (h: number) => void }).requestIdleCallback;
+    if (ric) {
+      const h = ric(run);
+      const cic = (window as unknown as { cancelIdleCallback?: (h: number) => void }).cancelIdleCallback;
+      return () => cic?.(h);
+    }
+    const t = window.setTimeout(run, 0);
+    return () => window.clearTimeout(t);
   }, [detail]);
 
   // 同科目價錢分 5 檔：價錢太少（得一個價）就唔畫，唔造假數
@@ -310,15 +338,12 @@ export default function ListingDetailClient({ id }: { id: string }) {
         onAnimationComplete={() => setFlip(null)}
       />
     )}
-    <motion.div
-      className="detail-enter"
-      initial={{ opacity: 0, y: DETAIL_ENTER_RISE_PX }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: DETAIL_ENTER_S, ease: MOTION_EASE }}
-    >
-      <Link className="back" href="/" onClick={captureBackPhoto}>
-        <ArrowLeftIcon size={18} /> 返去瀏覽
-      </Link>
+    {/* 返去連結唔跟成版一齊淡入：即刻實色出，唔會半透明重影 */}
+    <Link className="back" href="/" onClick={captureBackPhoto}>
+      <ArrowLeftIcon size={18} /> 返去瀏覽
+    </Link>
+    {/* 內容唔再跟成版淡入：server 已經畀咗內容，即刻出，唔好等 250ms 先睇得；FLIP clone 仍然播 */}
+    <div className="detail-enter">
       {notice && (
         <div className={`notice${isFresh ? ' notice-publish' : ''}`} role="status">
           {isFresh && <PublishCheck />}
@@ -344,7 +369,7 @@ export default function ListingDetailClient({ id }: { id: string }) {
           <div className="gallery-track" ref={galleryRef} onScroll={onGalleryScroll} onPointerDown={onGalleryPointerDown} onPointerMove={onGalleryPointerMove}>
             {detail.photos.map((src, i) => (
               <button key={src} type="button" className="gallery-slide" onClick={() => { if (!dragRef.current.moved) setLightbox(true); }} aria-label={`放大睇第 ${i + 1} 張相`}>
-                <img src={src} alt={`${detail.title}（相 ${i + 1}）`} />
+                <img src={src} srcSet={photoSrcSet(src)} sizes="(max-width: 720px) 100vw, 720px" fetchPriority={i === 0 ? 'high' : undefined} loading={i === 0 ? undefined : 'lazy'} alt={`${detail.title}（相 ${i + 1}）`} />
               </button>
             ))}
           </div>
@@ -624,7 +649,7 @@ export default function ListingDetailClient({ id }: { id: string }) {
       </div>
         </div>
       </div>
-    </motion.div>
+    </div>
     </MotionConfig>
   );
 }

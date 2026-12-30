@@ -3,7 +3,8 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import type { Listing } from '@/lib/store';
-import { call, type Meta } from '@/lib/api';
+import { call } from '@/lib/api';
+import { CATEGORIES, SUBJECTS, GRADES, DISTRICTS, CONDITIONS } from '@/lib/store';
 import { loadMyListings, mergeListings, filterLocal } from '@/lib/myListings';
 import { AnimatePresence, motion, MotionConfig } from 'motion/react';
 import NumberFlow from '@number-flow/react';
@@ -34,7 +35,7 @@ function SkeletonGrid() {
 
 function HomeContent() {
   const searchParams = useSearchParams();
-  const [meta, setMeta] = useState<Meta | null>(null);
+  const [meta, setMeta] = useState<{ categories: string[]; subjects: string[]; grades: string[]; districts: string[]; conditions: string[] } | null>(null);
   const [listings, setListings] = useState<Listing[]>([]);
   const [total, setTotal] = useState(0);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
@@ -118,10 +119,9 @@ function HomeContent() {
     return () => window.removeEventListener('hashchange', focusSearch);
   }, []);
 
+  // meta 係常數，直接由 lib/store import，唔使打多一次 /api/app
   useEffect(() => {
-    call('meta').then((r) => {
-      if (r.ok) setMeta(r);
-    });
+    setMeta({ categories: CATEGORIES, subjects: SUBJECTS, grades: GRADES, districts: DISTRICTS, conditions: CONDITIONS });
     call('listUpcomingMeetups').then((r) => {
       if (r.ok) setUpcoming(r.meetups);
     });

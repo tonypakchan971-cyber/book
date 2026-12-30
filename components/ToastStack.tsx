@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
+import { usePathname } from 'next/navigation';
 import { AnimatePresence, motion } from 'motion/react';
 import { TOAST_LIFE_MS, TOAST_MAX } from '@/lib/motion';
 import { takePendingToasts } from '@/lib/toast';
@@ -11,6 +12,12 @@ type Toast = { id: number; message: string };
 export default function ToastStack() {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [expanded, setExpanded] = useState(false);
+  const pathname = usePathname();
+
+  // 換頁即刻清晒 toast：提示只屬於觸發嗰頁，唔可以跟住人去下一頁遮住嘢
+  useEffect(() => {
+    setToasts([]);
+  }, [pathname]);
 
   useEffect(() => {
     // Mount 嗰陣攞埋未送出嘅 pending（mount 時 push 嘅 toast 快過 listener 掛上）
