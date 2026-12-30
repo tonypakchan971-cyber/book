@@ -81,7 +81,8 @@ html[data-theme="dark"] .gallery-nav { background: rgba(43, 38, 34, .9); }
 html[data-theme="dark"] .photo-tools button { background: rgba(43, 38, 34, .92); }
 html[data-theme="dark"] .step-nav { box-shadow: 0 -4px 12px rgba(0, 0, 0, .4); }
 
-html { -webkit-text-size-adjust: 100%; }
+html { -webkit-text-size-adjust: 100%; overscroll-behavior-y: none; }
+/* 停用瀏覽器原生 pull-to-refresh（Android Chrome 拉到頂會成版 reload），等 app 自己嘅拉到頂更新接手；其他捲動唔受影響 */
 body { margin: 0; background: var(--bg); color: var(--ink); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans TC", "PingFang HK", "Microsoft JhengHei", sans-serif; line-height: 1.6; }
 a { color: var(--accent-text); }
 button { font: inherit; cursor: pointer; transition: transform var(--motion-press) var(--motion-spring), background-color var(--motion-press) ease, border-color var(--motion-press) ease; }
@@ -195,10 +196,10 @@ h3 { font-size: var(--text-body); margin: 0; }
 /* Motion grid 卡片 wrapper：layout 動畫用，撐滿格等卡片等高 */
 .grid > .card-motion { height: 100%; }
 .grid > .card-motion > .card-wrap { height: 100%; }
-/* 首頁畫廊（Inspora 風）：CSS masonry，高低錯落；卡片 break-inside:avoid，唔會俾欄切開 */
-.feed-masonry { columns: 2; column-gap: 10px; margin-top: var(--space-2); }
-.feed-masonry > .card-motion { break-inside: avoid; margin-bottom: 10px; }
-@media (min-width: 720px) { .feed-masonry { columns: 3; } }
+/* 首頁畫廊（Inspora 風）：固定欄位 masonry，高低錯落。唔用 CSS columns——columns 會全域重新平衡，
+   追加一頁就成版卡跳欄（2026-12-31 Tony 真機回報）；家下每欄一條獨立 list（lib/masonry.ts 分流），追加只加喺欄尾 */
+.feed-masonry { display: flex; gap: 10px; margin-top: var(--space-2); align-items: flex-start; }
+.masonry-col { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
 /* 畫廊卡：去 chrome——無底、無陰影；相圓角 12px，本身就係內容；下面只留書名一行 + 價錢 */
 .card { background: transparent; border: none; border-radius: 0; overflow: visible; text-align: left; padding: 0; display: flex; flex-direction: column; width: 100%; color: var(--ink); text-decoration: none; transition: transform var(--motion-press) var(--motion-spring); }
 .card:active { transform: scale(.98); }
@@ -242,9 +243,34 @@ h3 { font-size: var(--text-body); margin: 0; }
 /* 骨架（skeleton）：載入嗰陣用，唔係「載入緊…」文字 */
 @keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
 .skel { background: linear-gradient(90deg, var(--skel) 25%, #F5F3F0 50%, var(--skel) 75%); background-size: 200% 100%; animation: shimmer 1.2s infinite linear; border-radius: var(--radius-md); }
-.skel-card { height: 210px; }
 .skel-line { height: 16px; margin-top: var(--space-2); }
 .skel-line.short { width: 60%; }
+/* 骨架卡：形狀跟足真卡（相＋標題行＋價錢行），唔係一舊實色 */
+.skel-card-wrap { display: flex; flex-direction: column; gap: var(--space-2); }
+.skel-photo { aspect-ratio: 4 / 3; border-radius: 12px; }
+.skel-photo.ar-tall { aspect-ratio: 3 / 4; }
+.skel-photo.ar-square { aspect-ratio: 1 / 1; }
+/* 掃卡片：卡本身跟手郁，背後露圖示層；touch-action: pan-y 等直向捲動唔會俾橫掃截住 */
+.swipe-card { position: relative; touch-action: pan-y; -webkit-user-select: none; user-select: none; }
+.swipe-card img { -webkit-user-drag: none; }
+.swipe-actions { position: absolute; inset: 0; display: flex; justify-content: space-between; align-items: center; padding: 0 var(--space-3); pointer-events: none; }
+.swipe-action { display: flex; flex-direction: column; align-items: center; gap: 2px; color: var(--accent); font-size: var(--text-small); }
+.swipe-action b { font-weight: 700; }
+.swipe-action-left { color: var(--muted); }
+.swipe-card-inner { position: relative; z-index: 1; background: var(--bg); border-radius: 12px; }
+/* 收藏爆開：粒子＋「+1」絕對定位喺心心上面，唔推郁版面 */
+.fav-burst { position: absolute; inset: 0; pointer-events: none; }
+.fav-particle { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: var(--accent); }
+.fav-plus { position: absolute; left: 50%; top: -2px; margin-left: -7px; color: var(--accent); font-weight: 700; font-size: 12px; line-height: 1; }
+/* 提示疊起：右下角（手機喺底部導航上面）；疊起嗰陣後面嘅縮細＋移低＋半透明，只露邊緣 */
+.toast-stack { position: fixed; right: 16px; bottom: 96px; z-index: 90; display: flex; flex-direction: column; align-items: flex-end; cursor: pointer; }
+@media (min-width: 720px) { .toast-stack { bottom: 24px; } }
+.toast { position: relative; display: flex; align-items: center; gap: var(--space-2); max-width: min(320px, calc(100vw - 32px)); background: var(--ink); color: var(--bg); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); box-shadow: var(--shadow-float); font-size: var(--text-body); margin-top: 8px; }
+.toast-msg { flex: 1; min-width: 0; }
+.toast-more { display: block; font-size: var(--text-small); opacity: .75; }
+.toast-close { flex: none; background: none; border: none; color: inherit; padding: var(--space-1); font-size: var(--text-small); }
+/* 拉到頂更新：手指拉落嚟嗰陣由頂部滑出嘅指示 */
+.ptr-indicator { position: fixed; top: 0; left: 50%; z-index: 90; background: var(--ink); color: var(--bg); padding: 8px 16px; border-radius: 999px; font-size: var(--text-small); font-weight: 700; box-shadow: var(--shadow-float); white-space: nowrap; }
 
 .empty { background: var(--surface); border: 1px dashed var(--line); border-radius: var(--radius-md); padding: var(--space-4) var(--space-3); text-align: center; margin-top: var(--space-2); }
 .empty h3 { margin-bottom: var(--space-1); }
@@ -461,7 +487,7 @@ h3 { font-size: var(--text-body); margin: 0; }
 /* 詳情：分享／舉報／相關貨 — 副掣明顯輕過主掣：透明底、冇陰影、細一級 */
 .detail-actions { display: flex; gap: var(--space-2); margin-top: var(--space-2); }
 .detail-actions .btn { flex: 1; text-align: center; background: transparent; border: 1px solid var(--line); box-shadow: none; font-weight: 400; color: var(--muted); }
-.detail-actions .fav-btn { position: static; flex: 1; width: auto; height: auto; border-radius: var(--radius-sm); border: 1px solid var(--line); background: transparent; box-shadow: none; color: var(--muted); font-weight: 400; gap: var(--space-1); padding: calc(var(--space-2) + var(--space-1)) var(--space-3); }
+.detail-actions .fav-btn { position: relative; flex: 1; width: auto; height: auto; border-radius: var(--radius-sm); border: 1px solid var(--line); background: transparent; box-shadow: none; color: var(--muted); font-weight: 400; gap: var(--space-1); padding: calc(var(--space-2) + var(--space-1)) var(--space-3); }
 .report-box { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); padding: var(--space-3); margin-top: var(--space-2); box-shadow: var(--shadow-card); }
 .report-box select { width: 100%; padding: var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); margin: var(--space-2) 0; }
 .field-error { color: var(--danger); font-size: var(--text-small); margin-top: var(--space-1); }

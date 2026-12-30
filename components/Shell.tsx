@@ -6,6 +6,7 @@ import { HomeIcon, SearchIcon, PlusIcon, ChatIcon, UserIcon, BookIcon } from './
 
 import ThemeToggle from './ThemeToggle';
 import CommandPalette from './CommandPalette';
+import ToastStack from './ToastStack';
 
 const NAV = [
   { href: '/', label: '主頁', Icon: HomeIcon, isActive: (p: string) => p === '/' },
@@ -60,6 +61,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
 
       <main id="main" className="wrap view">{children}</main>
       <CommandPalette />
+      <ToastStack />
 
       {!hideBottomNav && (
         <nav className="bottomnav" aria-label="底部選單">

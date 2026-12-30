@@ -44,3 +44,23 @@ export const FAV_POP_SPRING = { type: 'spring', stiffness: 550, damping: 22 } as
 export const PUBLISH_CHECK_DRAW_S = 0.5;
 // 放上架成功剔：兩筆之間嘅間隔
 export const PUBLISH_CHECK_STAGGER_S = 0.15;
+// 掃卡片：pointer 郁超過 10px 先算 drag（跟 gallery swipe fix 同一條線），短撳仍然係 tap
+export const SWIPE_DRAG_PX = 10;
+// 掃卡片：拖夠呢個距離放手先做動作，唔夠就彈返
+export const SWIPE_ACTION_PX = 90;
+// 掃卡片：唔夠位彈返原位嘅彈簧
+export const SWIPE_SPRING = { type: 'spring', stiffness: 400, damping: 30 } as const;
+// 掃卡片：夠位嗰陣先衝一衝再彈返，確認做咗動作
+export const SWIPE_CONFIRM_PX = 80;
+// 相片放大過場（FLIP clone）：由卡片位飛去大圖位嘅時長
+export const FLIP_S = 0.35;
+// 收藏爆開：粒子數量（8 粒向外飛）
+export const FAV_BURST_COUNT = 8;
+// 收藏爆開：粒子飛出距離（px）同埋成個爆開時長
+export const FAV_BURST_PX = 26;
+export const FAV_BURST_S = 0.5;
+// 提示（toast）：每個留幾耐先自動消失；最多疊幾個
+export const TOAST_LIFE_MS = 4000;
+export const TOAST_MAX = 3;
+// 拉到頂更新（pull-to-refresh）：拉夠呢個距離放手先更新
+export const PULL_ACTION_PX = 90;

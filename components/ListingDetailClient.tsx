@@ -6,7 +6,9 @@ import type { Listing } from '@/lib/store';
 import { timeAgo, rentPeriodLabel } from '@/lib/store';
 import { call } from '@/lib/api';
 import { motion, MotionConfig, AnimatePresence, useAnimationControls } from 'motion/react';
-import { MOTION_EASE, DETAIL_ENTER_RISE_PX, DETAIL_ENTER_S, GALLERY_SLIDE_PX, GALLERY_SLIDE_S, GALLERY_SETTLE_S, LIGHTBOX_SPRING } from '@/lib/motion';
+import { MOTION_EASE, DETAIL_ENTER_RISE_PX, DETAIL_ENTER_S, GALLERY_SLIDE_PX, GALLERY_SLIDE_S, GALLERY_SETTLE_S, LIGHTBOX_SPRING, FLIP_S } from '@/lib/motion';
+import { captureSharedPhoto, takeSharedPhoto, reducedMotion, type SharedPhotoRect } from '@/lib/sharedPhoto';
+import { pushToast } from '@/lib/toast';
 import NumberFlow from '@number-flow/react';
 import { loadMyListings, updateMyListing } from '@/lib/myListings';
 import PublishCheck from './PublishCheck';
@@ -52,6 +54,13 @@ export default function ListingDetailClient({ id }: { id: string }) {
   const [showReport, setShowReport] = useState(false);
   const [reportReason, setReportReason] = useState(REPORT_REASONS[0]);
   const [reported, setReported] = useState(false);
+  // 數字滾入：內容 mount 嗰陣先出 0，下一幀先 set 真數，等 NumberFlow 逐位滾上去
+  const [rolled, setRolled] = useState(false);
+  useEffect(() => {
+    setRolled(false);
+  }, [id]);
+  // 相片放大過場（FLIP）：主頁記低嘅卡片相 rect，畫 clone 由嗰個位放大去相簿大圖位
+  const [flip, setFlip] = useState<{ from: SharedPhotoRect; to: SharedPhotoRect; src: string } | null>(null);
   const [gIndex, setGIndex] = useState(0);
   const [lightbox, setLightbox] = useState(false);
   // 撳箭咀轉相：新相由側邊滑入嘅 overlay（蓋住 track，播完即刻對齊 scroll，唔會穿崩）
@@ -122,6 +131,7 @@ export default function ListingDetailClient({ id }: { id: string }) {
     if (q.get('fresh') === '1') {
       setNotice('已經放上架，買家而家搵到你件貨');
       setIsFresh(true);
+      pushToast('已經放上架，買家而家搵到你件貨');
     }
     setReported(hasReported(id));
   }, [id]);
@@ -157,6 +167,31 @@ export default function ListingDetailClient({ id }: { id: string }) {
       cancelled = true;
     };
   }, [id]);
+
+  // 詳情載好：數字由 0 滾入；有 FLIP rect 嗰陣畫 clone 由卡片位放大去大圖位
+  useEffect(() => {
+    if (!detail) return;
+    const raf = requestAnimationFrame(() => setRolled(true));
+    if (!detail.photos?.length || reducedMotion()) {
+      takeSharedPhoto();
+      return () => cancelAnimationFrame(raf);
+    }
+    const saved = takeSharedPhoto();
+    if (!saved || saved.id !== detail.id || saved.src !== detail.photos[0]) {
+      return () => cancelAnimationFrame(raf);
+    }
+    const t = window.setTimeout(() => {
+      const img = galleryRef.current?.querySelector('.gallery-slide img') as HTMLElement | null;
+      if (!img) return;
+      const r = img.getBoundingClientRect();
+      if (r.width < 10) return;
+      setFlip({ from: saved, to: { id: saved.id, src: saved.src, x: r.left, y: r.top, w: r.width, h: r.height }, src: saved.src });
+    }, 60);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.clearTimeout(t);
+    };
+  }, [detail]);
 
   // 賣家其他貨品＋相似貨品
   useEffect(() => {
@@ -213,10 +248,20 @@ export default function ListingDetailClient({ id }: { id: string }) {
     setIsFresh(false);
     try {
       await navigator.clipboard.writeText(url);
-      setNotice('已經複製連結，可以分享俾朋友');
+      pushToast('已經複製連結，可以分享俾朋友');
     } catch {
       setNotice(`連結：${url}`);
     }
+  };
+
+  // 返去瀏覽：記低大圖嘅位，等主頁畫 clone 縮返去原本嗰張卡
+  const captureBackPhoto = () => {
+    if (reducedMotion() || !detail?.photos?.length) return;
+    const img = galleryRef.current?.querySelector('.gallery-slide img') as HTMLElement | null;
+    if (!img) return;
+    const r = img.getBoundingClientRect();
+    if (r.width < 10) return;
+    captureSharedPhoto({ id: detail.id, src: detail.photos[0], x: r.left, y: r.top, w: r.width, h: r.height });
   };
 
   const submitReport = () => {
@@ -253,13 +298,25 @@ export default function ListingDetailClient({ id }: { id: string }) {
   // 入場：成版一齊淡入 + 輕微上移，一次過，唔逐件排隊
   return (
     <MotionConfig reducedMotion="user">
+    {flip && (
+      <motion.img
+        src={flip.src}
+        alt=""
+        aria-hidden="true"
+        style={{ position: 'fixed', zIndex: 100, objectFit: 'cover', borderRadius: 12, pointerEvents: 'none', left: 0, top: 0, margin: 0 }}
+        initial={{ x: flip.from.x, y: flip.from.y, width: flip.from.w, height: flip.from.h, opacity: 1 }}
+        animate={{ x: flip.to.x, y: flip.to.y, width: flip.to.w, height: flip.to.h, opacity: 1 }}
+        transition={{ duration: FLIP_S, ease: MOTION_EASE }}
+        onAnimationComplete={() => setFlip(null)}
+      />
+    )}
     <motion.div
       className="detail-enter"
       initial={{ opacity: 0, y: DETAIL_ENTER_RISE_PX }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: DETAIL_ENTER_S, ease: MOTION_EASE }}
     >
-      <Link className="back" href="/">
+      <Link className="back" href="/" onClick={captureBackPhoto}>
         <ArrowLeftIcon size={18} /> 返去瀏覽
       </Link>
       {notice && (
@@ -362,18 +419,18 @@ export default function ListingDetailClient({ id }: { id: string }) {
           <b>
             {(detail.kind || '出售') === '租借' && detail.rentPrice && detail.rentPeriod ? (
               <>
-                <NumberFlow value={detail.rentPrice} prefix="HK$" format={{ useGrouping: false }} />
+                <NumberFlow value={rolled ? detail.rentPrice : 0} prefix="HK$" format={{ useGrouping: false }} />
                 <span className="kpi-suffix">／{rentPeriodLabel(detail.rentPeriod)}</span>
               </>
             ) : (
-              <NumberFlow value={detail.price} prefix="HK$" format={{ useGrouping: false }} />
+              <NumberFlow value={rolled ? detail.price : 0} prefix="HK$" format={{ useGrouping: false }} />
             )}
           </b>
         </div>
         <div className="kpi">
           <small>瀏覽</small>
           <b>
-            <NumberFlow value={detail.views} format={{ useGrouping: false }} /> 次
+            <NumberFlow value={rolled ? detail.views : 0} format={{ useGrouping: false }} /> 次
           </b>
         </div>
         <div className="kpi">
@@ -405,7 +462,7 @@ export default function ListingDetailClient({ id }: { id: string }) {
           <div className="seller-stat">
             <small>瀏覽</small>
             <b>
-              <NumberFlow value={detail.views} format={{ useGrouping: false }} /> 次
+              <NumberFlow value={rolled ? detail.views : 0} format={{ useGrouping: false }} /> 次
             </b>
           </div>
           <div className="seller-stat">
@@ -414,7 +471,9 @@ export default function ListingDetailClient({ id }: { id: string }) {
           </div>
           <div className="seller-stat">
             <small>其他貨品</small>
-            <b>{others.length} 件</b>
+            <b>
+              <NumberFlow value={rolled ? others.length : 0} format={{ useGrouping: false }} /> 件
+            </b>
           </div>
         </div>
         <Link className="seller-others-link" href={`/?seller=${encodeURIComponent(detail.seller)}`}>

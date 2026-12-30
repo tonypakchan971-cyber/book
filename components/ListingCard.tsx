@@ -5,7 +5,7 @@ import type { Listing } from '@/lib/store';
 import { avatarLetter, rentPeriodLabel } from '@/lib/store';
 import { isFavourite, toggleFavourite } from '@/lib/favourites';
 import { motion } from 'motion/react';
-import { FAV_POP_SPRING } from '@/lib/motion';
+import { FAV_POP_SPRING, FAV_BURST_COUNT, FAV_BURST_PX, FAV_BURST_S } from '@/lib/motion';
 import Cover from './Cover';
 import { HeartIcon } from './icons';
 
@@ -19,30 +19,65 @@ export function Avatar({ name, size = 'sm' }: { name: string; size?: 'sm' | 'md'
 
 export function FavButton({ listing, label = false }: { listing: Listing; label?: boolean }) {
   const [fav, setFav] = useState(false);
+  // 收藏爆開（bencho.dev Like）：淨係加收藏嗰陣出粒子＋「+1」，取消收藏唔出
+  const [burst, setBurst] = useState(0);
   useEffect(() => {
     setFav(isFavourite(listing.id));
     const sync = () => setFav(isFavourite(listing.id));
     window.addEventListener('favourites-changed', sync);
     return () => window.removeEventListener('favourites-changed', sync);
   }, [listing.id]);
+  const onFavClick = () => {
+    const nowFav = toggleFavourite(listing.id);
+    setFav(nowFav);
+    if (nowFav) setBurst((b) => b + 1);
+  };
   return (
     <motion.button
       type="button"
       className={`fav-btn${fav ? ' fav' : ''}`}
       aria-label={fav ? `取消收藏 ${listing.title}` : `收藏 ${listing.title}`}
       aria-pressed={fav}
-      onClick={() => setFav(toggleFavourite(listing.id))}
+      onClick={onFavClick}
       whileTap={{ scale: 0.88 }}
     >
       <motion.span
         key={String(fav)}
         style={{ display: 'inline-flex' }}
         initial={{ scale: 0.5 }}
-        animate={{ scale: 1 }}
-        transition={FAV_POP_SPRING}
+        animate={fav ? { scale: [0.5, 1.4, 1] } : { scale: 1 }}
+        transition={fav ? { duration: 0.45, times: [0, 0.45, 1], ease: 'easeOut' } : FAV_POP_SPRING}
       >
         <HeartIcon size={18} filled={fav} />
       </motion.span>
+      {burst > 0 && fav && (
+        <span className="fav-burst" aria-hidden="true" key={burst}>
+          {Array.from({ length: FAV_BURST_COUNT }).map((_, i) => {
+            const angle = (i / FAV_BURST_COUNT) * Math.PI * 2;
+            const dist = FAV_BURST_PX * (0.7 + (i % 3) * 0.25);
+            return (
+              <motion.span
+                key={i}
+                className="fav-particle"
+                initial={{ x: 0, y: 0, opacity: 1, scale: 1 }}
+                animate={{ x: Math.cos(angle) * dist, y: Math.sin(angle) * dist, opacity: 0, scale: 0.3 }}
+                transition={{ duration: FAV_BURST_S, ease: 'easeOut' }}
+                onAnimationComplete={() => {
+                  if (i === 0) setBurst(0);
+                }}
+              />
+            );
+          })}
+          <motion.span
+            className="fav-plus"
+            initial={{ opacity: 0, y: 0 }}
+            animate={{ opacity: [0, 1, 0], y: -26 }}
+            transition={{ duration: 0.6, times: [0, 0.3, 1], ease: 'easeOut' }}
+          >
+            +1
+          </motion.span>
+        </span>
+      )}
       {label && (fav ? '已收藏' : '收藏')}
     </motion.button>
   );
@@ -56,11 +91,11 @@ export default function ListingCard({ listing, showFav = true, ratio = 'wide' }:
   const rentLabel = isRental && listing.rentPrice && listing.rentPeriod ? `HK$${listing.rentPrice}／${rentPeriodLabel(listing.rentPeriod)}` : null;
   const photoClass = `card-photo${ratio === 'tall' ? ' ar-tall' : ratio === 'square' ? ' ar-square' : ''}`;
   return (
-    <div className="card-wrap">
+    <div className="card-wrap" data-listing-id={listing.id}>
       <Link href={`/listing/${listing.id}`} className={`card${isOut ? ' sold' : ''}`}>
         {photo ? (
           <span className={photoClass}>
-            <img src={photo} alt={listing.title} loading="lazy" />
+            <img src={photo} alt={listing.title} loading="lazy" draggable={false} />
             <span className="card-cat">{listing.category}</span>
           </span>
         ) : (

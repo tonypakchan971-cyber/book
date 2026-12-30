@@ -6,6 +6,7 @@ import { MEETUP_PLACES, rentPeriodLabel, overdueDays, meetupDayLabel, type Meetu
 import { markThreadRead, lastHumanMessageId } from '@/lib/chatState';
 import { ArrowLeftIcon } from '@/components/icons';
 import { Avatar } from '@/components/ListingCard';
+import { pushToast } from '@/lib/toast';
 import { AnimatePresence, motion, MotionConfig } from 'motion/react';
 import { MOTION_EASE, MSG_POP_SPRING, MSG_POP_RISE_PX, PROPOSAL_SWAP_S } from '@/lib/motion';
 
@@ -119,6 +120,7 @@ export default function ChatThread({ params }: { params: Promise<{ id: string }>
       setError(r.error || '傳送唔到');
       return;
     }
+    pushToast('訊息已送出');
     setThread(r.thread);
     setTyping(true);
     if (autoReplyTimer.current) clearTimeout(autoReplyTimer.current);

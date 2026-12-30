@@ -1,5 +1,5 @@
 'use client';
-import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import type { Listing } from '@/lib/store';
@@ -7,8 +7,12 @@ import { call, type Meta } from '@/lib/api';
 import { loadMyListings, mergeListings, filterLocal } from '@/lib/myListings';
 import { AnimatePresence, motion, MotionConfig } from 'motion/react';
 import NumberFlow from '@number-flow/react';
-import { MOTION_EASE, MOTION_MSG_S, SHEET_SPRING_STRONG, CARD_ENTER_RISE_PX, CARD_ENTER_S, cardEnterDelay } from '@/lib/motion';
+import { MOTION_EASE, MOTION_MSG_S, SHEET_SPRING_STRONG, CARD_ENTER_RISE_PX, CARD_ENTER_S, cardEnterDelay, FLIP_S, PULL_ACTION_PX } from '@/lib/motion';
+import { splitMasonry, ratioForIndex } from '@/lib/masonry';
+import { captureSharedPhoto, takeSharedPhoto, reducedMotion, type SharedPhotoRect } from '@/lib/sharedPhoto';
+import { pushToast } from '@/lib/toast';
 import ListingCard from '@/components/ListingCard';
+import SwipeCard from '@/components/SwipeCard';
 
 type Sort = 'newest' | 'price-asc' | 'price-desc';
 
@@ -18,7 +22,11 @@ function SkeletonGrid() {
   return (
     <div className="grid" aria-hidden="true">
       {Array.from({ length: 6 }).map((_, i) => (
-        <div key={i} className="skel skel-card" />
+        <div key={i} className="skel-card-wrap">
+          <div className={`skel skel-photo${i % 3 === 0 ? ' ar-tall' : i % 3 === 2 ? ' ar-square' : ''}`} />
+          <div className="skel skel-line" />
+          <div className="skel skel-line short" />
+        </div>
       ))}
     </div>
   );
@@ -49,6 +57,23 @@ function HomeContent() {
   const [sheetOpen, setSheetOpen] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
+  // 固定欄 masonry：720px 斷點跟返 CSS（2 欄手機／3 欄桌面）；轉斷點嗰陣先重新分流
+  const [wide, setWide] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia('(min-width: 720px)');
+    const update = () => setWide(mq.matches);
+    update();
+    mq.addEventListener('change', update);
+    return () => mq.removeEventListener('change', update);
+  }, []);
+  const columns = useMemo(() => splitMasonry(listings, wide ? 3 : 2), [listings, wide]);
+  // 拉到頂更新：手指喺最頂向下拉，先 track，唔截捲動
+  const [pull, setPull] = useState(0);
+  const [refreshing, setRefreshing] = useState(false);
+  const pullRef = useRef({ startY: 0, active: false });
+  // 返轉頭 FLIP：詳情頁記低嘅大圖 rect，等目標卡出現先播縮返去
+  const flipBackPendingRef = useRef<SharedPhotoRect | null>(null);
+  const [flipBack, setFlipBack] = useState<{ from: SharedPhotoRect; to: SharedPhotoRect; src: string } | null>(null);
 
   // 閂 sheet：AnimatePresence 播埋退出動畫先 unmount，唔使自己計 320ms timer
   const closeSheet = () => setSheetOpen(false);
@@ -189,11 +214,108 @@ function HomeContent() {
     setSort('newest');
   };
 
+  // 首頁 masthead 件數：由 0 滾上去（NumberFlow 逐位滾動）
+  const [shownTotal, setShownTotal] = useState(0);
+  useEffect(() => {
+    if (total > 0) setShownTotal(total);
+  }, [total]);
+
+  // 主動更新（拉到頂 PTR＋「更新」掣共用）：淨係重新載入第一頁，碌緊嗰陣唔會自己觸發
+  const doRefresh = useCallback(async () => {
+    if (loading || refreshing) return;
+    setRefreshing(true);
+    await loadPage(true, null);
+    setRefreshing(false);
+    pushToast('已經更新到最新');
+  }, [loading, refreshing, loadPage]);
+
+  const onTouchStart = (e: React.TouchEvent) => {
+    if (sheetOpen || window.scrollY > 0) return;
+    pullRef.current = { startY: e.touches[0].clientY, active: true };
+  };
+  const onTouchMove = (e: React.TouchEvent) => {
+    if (!pullRef.current.active) return;
+    const dy = e.touches[0].clientY - pullRef.current.startY;
+    if (dy > 0) setPull(Math.min(dy * 0.5, 120));
+    else {
+      pullRef.current.active = false;
+      setPull(0);
+    }
+  };
+  const onTouchEnd = () => {
+    if (!pullRef.current.active) return;
+    pullRef.current.active = false;
+    if (pull >= PULL_ACTION_PX) void doRefresh();
+    setPull(0);
+  };
+
+  // 撳卡片入詳情：記低張相嘅位，等詳情頁畫 clone 飛過去（淨係有真相嘅卡；Cover 色塊唔做）
+  const captureCardPhoto = (e: React.MouseEvent, l: Listing) => {
+    if (reducedMotion()) return;
+    if (!(e.target as HTMLElement).closest('a.card')) return;
+    const img = (e.currentTarget as HTMLElement).querySelector('.card-photo img') as HTMLElement | null;
+    if (!img) return;
+    const r = img.getBoundingClientRect();
+    if (r.width < 10) return;
+    captureSharedPhoto({ id: l.id, src: (l.photos || [])[0], x: r.left, y: r.top, w: r.width, h: r.height });
+  };
+
+  // 返轉頭 FLIP：目標卡未出現（例如喺第 2 頁）就等下一次載入；載晒都搵唔到就放棄
+  useEffect(() => {
+    if (flipBackPendingRef.current == null) flipBackPendingRef.current = takeSharedPhoto();
+    const saved = flipBackPendingRef.current;
+    if (!saved || reducedMotion() || listings.length === 0) return;
+    const t = window.setTimeout(() => {
+      const img = document.querySelector(`[data-listing-id="${saved.id}"] .card-photo img`) as HTMLElement | null;
+      if (!img) {
+        if (!nextCursor) flipBackPendingRef.current = null;
+        return;
+      }
+      const r = img.getBoundingClientRect();
+      if (r.width < 10) return;
+      flipBackPendingRef.current = null;
+      setFlipBack({ from: saved, to: { id: saved.id, src: saved.src, x: r.left, y: r.top, w: r.width, h: r.height }, src: saved.src });
+    }, 80);
+    return () => window.clearTimeout(t);
+  }, [listings, nextCursor]);
+
+  useEffect(() => {
+    return () => {
+      flipBackPendingRef.current = null;
+    };
+  }, []);
+
   return (
     <MotionConfig reducedMotion="user">
+      <div className="ptr-wrap" onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd}>
+      {(pull > 0 || refreshing) && (
+        <div
+          className="ptr-indicator"
+          role="status"
+          style={{ transform: `translate(-50%, ${pull > 0 ? pull - 56 : 0}px)` }}
+        >
+          {refreshing ? '更新緊…' : pull >= PULL_ACTION_PX ? '放開就更新' : '向下拉更新'}
+        </div>
+      )}
+      {flipBack && (
+        <motion.img
+          src={flipBack.src}
+          alt=""
+          aria-hidden="true"
+          style={{ position: 'fixed', zIndex: 100, objectFit: 'cover', borderRadius: 12, pointerEvents: 'none', left: 0, top: 0, margin: 0 }}
+          initial={{ x: flipBack.from.x, y: flipBack.from.y, width: flipBack.from.w, height: flipBack.from.h, opacity: 1 }}
+          animate={{ x: flipBack.to.x, y: flipBack.to.y, width: flipBack.to.w, height: flipBack.to.h, opacity: 1 }}
+          transition={{ duration: FLIP_S, ease: MOTION_EASE }}
+          onAnimationComplete={() => setFlipBack(null)}
+        />
+      )}
       <div className="masthead">
         <h1 className="home-title">二手教科書</h1>
-        {total > 0 && <p className="masthead-count">全港中學生嘅二手書市集 · 而家有 {total} 件貨</p>}
+        {total > 0 && (
+          <p className="masthead-count">
+            全港中學生嘅二手書市集 · 而家有 <NumberFlow value={shownTotal} format={{ useGrouping: false }} /> 件貨
+          </p>
+        )}
       </div>
 
       {upcoming.length > 0 && (
@@ -238,6 +360,9 @@ function HomeContent() {
         <button className="btn btn-ghost" onClick={() => setSheetOpen(true)}>
           篩選{sheetCount > 0 ? ` · ${sheetCount}` : ''}
         </button>
+        <button className="btn btn-ghost" onClick={() => void doRefresh()} disabled={refreshing || loading}>
+          {refreshing ? '更新緊…' : '⟳ 更新'}
+        </button>
         {seller && (
           <button className="clear-filters" onClick={() => setSeller('')}>
             賣家：{seller} ✕
@@ -270,19 +395,26 @@ function HomeContent() {
         ) : (
           <>
             <div className="feed-masonry">
-              {listings.map((l, i) => (
-                <motion.div
-                  key={l.id}
-                  initial={{ opacity: 0, y: CARD_ENTER_RISE_PX }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{
-                    opacity: { duration: CARD_ENTER_S, ease: MOTION_EASE, delay: cardEnterDelay(i) },
-                    y: { duration: CARD_ENTER_S, ease: MOTION_EASE, delay: cardEnterDelay(i) },
-                  }}
-                  className="card-motion"
-                >
-                  <ListingCard listing={l} ratio={(['tall', 'wide', 'square'] as const)[i % 3]} />
-                </motion.div>
+              {columns.map((col, ci) => (
+                <div key={ci} className="masonry-col">
+                  {col.map(({ listing: l, index: i }) => (
+                    <motion.div
+                      key={l.id}
+                      initial={{ opacity: 0, y: CARD_ENTER_RISE_PX }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{
+                        opacity: { duration: CARD_ENTER_S, ease: MOTION_EASE, delay: cardEnterDelay(i) },
+                        y: { duration: CARD_ENTER_S, ease: MOTION_EASE, delay: cardEnterDelay(i) },
+                      }}
+                      className="card-motion"
+                      onClick={(e) => captureCardPhoto(e, l)}
+                    >
+                      <SwipeCard listing={l}>
+                        <ListingCard listing={l} ratio={ratioForIndex(i)} />
+                      </SwipeCard>
+                    </motion.div>
+                  ))}
+                </div>
               ))}
             </div>
             {loadingMore && <SkeletonGrid />}
@@ -405,6 +537,7 @@ function HomeContent() {
           </motion.div>
         )}
       </AnimatePresence>
+      </div>
     </MotionConfig>
   );
 }
